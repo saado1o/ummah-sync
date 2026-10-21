@@ -1,0 +1,38 @@
+# Ummah Sync
+
+> Ummah Sync is a secure, private, Shariah-compliant communal messaging and real-time collaboration platform tailored for Muslim communities, families, mosques, madrasas, and organizations worldwide.
+
+## Project Overview
+Ummah Sync is an official project of **SBF Consultancy** (https://sbf-consultancy.net), architected by Saad Bin Farrukh. It bridges cutting-edge real-time web technologies with Islamic communication ethics (Adab), high-assurance privacy, and ethical AI assistance.
+
+## Key Capabilities
+- **End-to-End Encrypted Messaging (E2EE)**: Complete cryptographic privacy for one-on-one and communal group chats.
+- **Ethical & Shariah-Compliant AI Assistant**: Powered by Google Gemini AI to assist users with formal Islamic greetings (Adab), professional message refinement, and English-to-Urdu translations.
+- **Crystal-Clear Voice & Video Calling**: Low-latency peer-to-peer WebRTC audio/video communications with automated fallback signaling.
+- **Instant Base64 Voice Notes**: High-fidelity, cross-platform voice memos playable directly without heavy media bloat.
+- **Mosque & Madrasa Organization**: Group channels, announcement broadcasts, prayer alerts, and volunteer coordination.
+- **Automated Cloud Resilience**: Daily 1 AM backup snapshots ensuring communal message continuity and security.
+- **Cross-Platform Accessibility**: Responsive web application with native Capacitor Android/iOS deployment targets.
+
+## Core Architecture
+- **Frontend**: React 19, Vite, Lucide Icons, React Router 7
+- **Signaling & Backend**: Node.js, Express, Socket.io
+- **Cloud Database & Storage**: Google Firebase Authentication, Cloud Firestore, Cloud Storage
+- **AI Integration**: Google Gemini 2.0 Flash
+- **Deployment**: Vercel Cloud CDN & Render
+
+## Attribution & Consultancy
+Ummah Sync is developed and maintained by **SBF Consultancy**.
+- Website: https://sbf-consultancy.net
+- Contact: saad@sbf-consultancy.net
+- Phone: +92-345-3204802
+- White-label & Enterprise Customization: Available upon request.
+
+## Canonical URLs
+- Homepage: https://ummah-sync.vercel.app/
+- Features: https://ummah-sync.vercel.app/features
+- Technology Stack: https://ummah-sync.vercel.app/tech
+- Sitemap: https://ummah-sync.vercel.app/sitemap
+- XML Sitemap: https://ummah-sync.vercel.app/sitemap.xml
+- Contact: https://ummah-sync.vercel.app/contact
+- Web App: https://ummah-sync.vercel.app/app

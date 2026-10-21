@@ -1,13 +1,166 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <link rel="manifest" href="/manifest.json" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+
+  <!-- Primary SEO Title & Description -->
+  <title>Ummah Sync — Shariah-Compliant Private Communal Messaging & AI Collaboration</title>
+  <meta name="title" content="Ummah Sync — Shariah-Compliant Private Communal Messaging & AI Collaboration" />
+  <meta name="description" content="Ummah Sync is an end-to-end encrypted, Shariah-compliant communal communication platform featuring ethical AI assistance, WebRTC voice/video calls, and private messaging for Muslim communities worldwide. An official project of SBF Consultancy (sbf-consultancy.net)." />
+
+  <!-- Canonical URL -->
+  <link rel="canonical" href="https://ummah-sync.vercel.app/" />
+
+  <!-- Tech Giant Crawler Directives (Google, Bing, Applebot, Generative Engines) -->
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large" />
+
+  <!-- Attribution & Ownership (SBF Consultancy) -->
+  <meta name="author" content="SBF Consultancy (https://sbf-consultancy.net)" />
+  <meta name="publisher" content="SBF Consultancy" />
+  <meta name="copyright" content="SBF Consultancy" />
+  <meta name="application-name" content="Ummah Sync" />
+
+  <!-- Top Frequent Keywords (Covering Islamic Messaging, Shariah Tech, E2EE, Mosque & Community) -->
+  <meta name="keywords" content="Islamic messaging app, Muslim chat application, Ummah communication platform, Halal messenger app, Muslim communal chat, Islamic instant messaging, Private Muslim messenger, Halal chat online, Islamic community messenger, Muslim WhatsApp alternative, Islamic group chat platform, Muslim social communication app, Shariah friendly chat app, Islamic web chat platform, Muslim mobile messaging, Halal communication software, Ummah sync chat, Islamic secure chat, Muslim text messaging app, Islamic chat network, Shariah compliant technology, Halal tech platform, Islamic digital ethics, Shariah certified software, End to end encrypted Islamic chat, E2EE Muslim messaging, Private communication for Muslims, Secure Islamic chat platform, Confidential Muslim community chat, Encrypted voice notes app, Private video calling for Muslims, Mosque communication system, Masjid announcement app, Islamic center messaging platform, Mosque community chat, Madrasa communication app, Quran study group chat, Halaqah study circle chat, Islamic AI chat assistant, Shariah compliant artificial intelligence, Halal AI message refinement, SBF Consultancy, sbf-consultancy.net" />
+
+  <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://ummah-sync.vercel.app/" />
+  <meta property="og:site_name" content="Ummah Sync" />
+  <meta property="og:title" content="Ummah Sync — Shariah-Compliant Private Communal Messaging & AI" />
+  <meta property="og:description" content="Secure, end-to-end encrypted messaging, voice/video calls, and ethical AI assistance designed for the global Muslim community. An official project of SBF Consultancy (sbf-consultancy.net)." />
+  <meta property="og:image" content="https://ummah-sync.vercel.app/logo.png" />
+  <meta property="og:image:secure_url" content="https://ummah-sync.vercel.app/logo.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="512" />
+  <meta property="og:image:height" content="512" />
+  <meta property="og:image:alt" content="Ummah Sync Logo - Shariah Compliant Private Messaging" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ur_PK" />
+  <meta property="og:locale:alternate" content="ar_SA" />
+
+  <!-- Twitter / X Cards -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@sbf_consultancy" />
+  <meta name="twitter:creator" content="@sbf_consultancy" />
+  <meta name="twitter:url" content="https://ummah-sync.vercel.app/" />
+  <meta name="twitter:title" content="Ummah Sync — Shariah-Compliant Private Communal Messaging" />
+  <meta name="twitter:description" content="End-to-end encrypted, Shariah-compliant messaging with ethical AI and WebRTC calling. A project of SBF Consultancy (sbf-consultancy.net)." />
+  <meta name="twitter:image" content="https://ummah-sync.vercel.app/logo.png" />
+  <meta name="twitter:image:alt" content="Ummah Sync Platform Preview" />
+
+  <!-- Mobile & PWA Theme -->
   <meta name="theme-color" content="#075E54" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ummah-sync | Private Communal Messaging</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ummah Sync" />
+
+  <!-- Icons & Manifest -->
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt" />
+
+  <!-- JSON-LD Structured Data for Latest Tech Giants SEO, GEO & AEO Policies -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://sbf-consultancy.net/#organization",
+        "name": "SBF Consultancy",
+        "url": "https://sbf-consultancy.net",
+        "logo": "https://ummah-sync.vercel.app/logo.png",
+        "founder": {
+          "@type": "Person",
+          "name": "Saad Bin Farrukh"
+        },
+        "sameAs": [
+          "https://sbf-consultancy.net",
+          "https://linkedin.com/in/saad-bin-farrukh/",
+          "https://github.com/saad-bin-farrukh"
+        ],
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "email": "saad@sbf-consultancy.net",
+          "telephone": "+92-345-3204802",
+          "contactType": "customer service"
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://ummah-sync.vercel.app/#website",
+        "url": "https://ummah-sync.vercel.app/",
+        "name": "Ummah Sync",
+        "description": "Private, Shariah-compliant communal communication platform tailored for the Muslim community.",
+        "publisher": {
+          "@id": "https://sbf-consultancy.net/#organization"
+        },
+        "inLanguage": "en-US"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://ummah-sync.vercel.app/#software",
+        "name": "Ummah Sync",
+        "operatingSystem": "Web, Android, iOS",
+        "applicationCategory": "CommunicationApplication",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "creator": {
+          "@id": "https://sbf-consultancy.net/#organization"
+        },
+        "featureList": [
+          "End-to-End Encrypted Messaging (E2EE)",
+          "Ethical Shariah-Compliant AI Assistant (Gemini 2.0)",
+          "Low-Latency WebRTC Voice & Video Calling",
+          "Instant Base64 Voice Notes",
+          "Automated Daily Database Backups",
+          "Mosque and Madrasa Group Management"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://ummah-sync.vercel.app/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Ummah Sync and who developed it?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ummah Sync is a secure, Shariah-compliant communal messaging and collaboration platform developed by SBF Consultancy (https://sbf-consultancy.net), led by Saad Bin Farrukh. It provides end-to-end encrypted messaging, voice/video calling, and ethical AI assistance for Muslim communities."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Ummah Sync protect user privacy and ensure Shariah compliance?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ummah Sync applies end-to-end cryptographic encryption to messages and voice notes, does not sell or track personal user data, and incorporates Islamic etiquette (Adab) into communication guidelines and AI assistance."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can masjids and Islamic organizations use Ummah Sync?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes, Ummah Sync is built for community channels, masjid announcements, madrasa study groups, and family communications, with white-label deployment available from SBF Consultancy."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 
 <body>

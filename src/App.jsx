@@ -17,6 +17,7 @@ import Home from './pages/Home';
 import Features from './pages/Features';
 import TechStack from './pages/TechStack';
 import Contact from './pages/Contact';
+import Sitemap from './pages/Sitemap';
 
 import { auth, db, storage } from './firebase';
 import {
@@ -1376,6 +1377,7 @@ function App() {
         <Route path="/features" element={<Features />} />
         <Route path="/tech" element={<TechStack />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/sitemap" element={<Sitemap />} />
       </Route>
 
       {/* Messaging App Route */}

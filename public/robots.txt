@@ -1,0 +1,50 @@
+# Robots.txt for Ummah Sync (https://ummah-sync.vercel.app)
+# Optimized for Google, Bing, Apple, OpenAI, Perplexity, Anthropic & Generative Engine Optimization (GEO)
+
+User-agent: *
+Allow: /
+Allow: /features
+Allow: /tech
+Allow: /contact
+Allow: /sitemap
+Allow: /sitemap.xml
+Allow: /llms.txt
+Allow: /logo.png
+Allow: /assets/
+Disallow: /backend/
+Disallow: /api/
+
+# OpenAI Search & ChatGPT Crawlers
+User-agent: GPTBot
+Allow: /
+User-agent: ChatGPT-User
+Allow: /
+
+# Google Search & Google Extended (Gemini/AI Overviews)
+User-agent: Googlebot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+
+# Anthropic Claude Crawlers
+User-agent: ClaudeBot
+Allow: /
+User-agent: Claude-Web
+Allow: /
+
+# Perplexity AI Engine
+User-agent: PerplexityBot
+Allow: /
+
+# Microsoft Bing & Copilot
+User-agent: Bingbot
+Allow: /
+
+# Apple Search & Apple Intelligence
+User-agent: Applebot
+Allow: /
+User-agent: Applebot-Extended
+Allow: /
+
+# Canonical XML Sitemap & LLMs Index
+Sitemap: https://ummah-sync.vercel.app/sitemap.xml

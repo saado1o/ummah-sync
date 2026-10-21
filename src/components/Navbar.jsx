@@ -19,6 +19,7 @@ const Navbar = () => {
     { name: 'Home', path: '/' },
     { name: 'Features', path: '/features' },
     { name: 'Tech Stack', path: '/tech' },
+    { name: 'Sitemap', path: '/sitemap' },
     { name: 'Contact', path: '/contact' },
   ];
 
@@ -50,6 +51,7 @@ const Navbar = () => {
         <button 
           className="mobile-menu-btn"
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          aria-label="Toggle Navigation Menu"
         >
           {isMobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
         </button>
