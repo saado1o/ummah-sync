@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 
 const DOWNLOAD_CONTACT_PATH = '/contact';
+const WINDOWS_STORE_URL = 'https://apps.microsoft.com/detail/9PLLK7HGTDHM';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=space.ummahsync.app';
 
 function detectOS() {
   if (typeof navigator === 'undefined') return 'web';
@@ -56,7 +58,7 @@ const Download = () => {
       icon: Monitor,
       desc: 'A fast, lightweight desktop app for Windows computers with desktop notifications, dark mode, and full voice & video calling.',
       reqs: ['Works on Windows 10 & Windows 11', 'Quick one-click installer', 'Uses very little memory'],
-      href: DOWNLOAD_CONTACT_PATH,
+      href: WINDOWS_STORE_URL,
       cta: 'Download for Windows',
     },
     {
@@ -76,7 +78,7 @@ const Download = () => {
       icon: Smartphone,
       desc: 'Stay in touch on the go with instant voice notes, clear calls, mosque channels, PIN lock, and built-in Pak-LLM AI.',
       reqs: ['Works on Android 8.0 and newer', 'Simple permission setup after install', 'Fast & battery friendly'],
-      href: DOWNLOAD_CONTACT_PATH,
+      href: PLAY_STORE_URL,
       cta: 'Download for Android',
     },
     {
