@@ -1,0 +1,166 @@
+# Codemagic CI/CD for Ummah Sync — iOS App Store & Mac App Store releases.
+# Secrets live in the app-level variable group `ummah_store_credentials` and
+# are never stored in this file.
+
+workflows:
+  ios-app-store:
+    name: iOS App Store release (Ummah Sync)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      groups:
+        - ummah_store_credentials
+      node: 22
+      xcode: latest
+      vars:
+        APPLE_TEAM_ID: "34764CTUDU"
+        BUNDLE_ID: "space.ummahsync.app"
+        IOS_MARKETING_VERSION: "1.0.0"
+        IOS_BUILD_NUMBER: "1"
+    scripts:
+      - name: Install dependencies and build web assets
+        script: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Sync Capacitor iOS project
+        script: |
+          set -euo pipefail
+          npx cap sync ios
+      - name: Install code signing certificate and provisioning profile
+        script: |
+          set -euo pipefail
+          keychain initialize
+          echo "$DIST_CERT_P12_BASE64" | base64 --decode > /tmp/ummah-ios-dist.p12
+          keychain add-certificates --certificate /tmp/ummah-ios-dist.p12 --certificate-password "$DIST_CERT_PASSWORD"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$IOS_PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/ummah-sync-ios.mobileprovision"
+          security find-identity -v -p codesigning
+      - name: Archive and export signed IPA
+        script: |
+          set -euo pipefail
+          mkdir -p build/ios
+          python3 - <<'PY'
+          import os, plistlib
+          options = {
+              "method": "app-store-connect",
+              "teamID": "34764CTUDU",
+              "signingStyle": "manual",
+              "signingCertificate": "Apple Distribution",
+              "provisioningProfiles": {os.environ["BUNDLE_ID"]: os.environ["IOS_PROFILE_NAME"]},
+              "uploadSymbols": True,
+              "destination": "export",
+          }
+          with open("build/ios/ExportOptions.plist", "wb") as handle:
+              plistlib.dump(options, handle)
+          PY
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/ios/App.xcarchive \
+            DEVELOPMENT_TEAM=34764CTUDU CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$IOS_PROFILE_NAME" \
+            CURRENT_PROJECT_VERSION="$IOS_BUILD_NUMBER" \
+            MARKETING_VERSION="$IOS_MARKETING_VERSION" \
+            archive 2>&1 | tee build/ios/archive.log
+          xcodebuild -exportArchive -archivePath build/ios/App.xcarchive \
+            -exportOptionsPlist build/ios/ExportOptions.plist -exportPath build/ios/ipa \
+            2>&1 | tee build/ios/export.log
+          ls -la build/ios/ipa
+      - name: Upload build to App Store Connect
+        script: |
+          set -euo pipefail
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          IPA=$(find build/ios/ipa -maxdepth 1 -name '*.ipa' | head -n 1)
+          test -n "$IPA"
+          echo "Uploading $IPA (build $IOS_BUILD_NUMBER / $IOS_MARKETING_VERSION)"
+          xcrun altool --upload-app --type ios -f "$IPA" \
+            --apiKey "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" --verbose
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/ios/*.log
+
+  macos-app-store:
+    name: Mac App Store release (Ummah Sync)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      groups:
+        - ummah_store_credentials
+      node: 22
+      xcode: latest
+      vars:
+        APPLE_TEAM_ID: "34764CTUDU"
+        BUNDLE_ID: "space.ummahsync.app"
+        MACOS_MARKETING_VERSION: "1.0.0"
+        MACOS_BUILD_NUMBER: "1"
+    scripts:
+      - name: Install dependencies, web assets and Rust
+        script: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustc --version
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Install code signing certificates and provisioning profile
+        script: |
+          set -euo pipefail
+          keychain initialize
+          echo "$MACOS_DIST_P12_BASE64" | base64 --decode > /tmp/ummah-macapp.p12
+          keychain add-certificates --certificate /tmp/ummah-macapp.p12 --certificate-password "$MACOS_CERT_PASSWORD"
+          echo "$MACOS_INSTALLER_P12_BASE64" | base64 --decode > /tmp/ummah-macinst.p12
+          keychain add-certificates --certificate /tmp/ummah-macinst.p12 --certificate-password "$MACOS_CERT_PASSWORD"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          echo "$MACOS_PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/ummah-sync-macos.mobileprovision"
+          security find-identity -v -p codesigning
+      - name: Build universal macOS app
+        script: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          export APPLE_SIGNING_IDENTITY="Apple Distribution"
+          npx tauri build --target universal-apple-darwin --bundles app \
+            --config "{\"version\":\"$MACOS_MARKETING_VERSION\"}" 2>&1 | tee build-macos.log
+      - name: Sign, embed profile and package for Mac App Store
+        script: |
+          set -euo pipefail
+          APP=$(find src-tauri/target -path '*release/bundle/macos/*.app' -maxdepth 7 -type d | head -n 1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          PLIST="$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $MACOS_MARKETING_VERSION" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $MACOS_BUILD_NUMBER" "$PLIST" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $MACOS_BUILD_NUMBER" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Ummah Sync uses your camera for end-to-end encrypted video calls.'" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Ummah Sync uses your microphone for encrypted voice notes and calls.'" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string 'public.app-category.social-networking'" "$PLIST" 2>/dev/null || true
+          cp "$HOME/Library/MobileDevice/Provisioning Profiles/ummah-sync-macos.mobileprovision" "$APP/Contents/embedded.provisionprofile"
+          security find-identity -v > /tmp/identities.txt
+          APP_IDENTITY=$(awk -F'"' '/"Apple Distribution:/ {print $2; exit}' /tmp/identities.txt)
+          INST_IDENTITY=$(awk -F'"' '/"3rd Party Mac Developer Installer:/ {print $2; exit}' /tmp/identities.txt)
+          test -n "$APP_IDENTITY"
+          test -n "$INST_IDENTITY"
+          echo "Signing with: $APP_IDENTITY / $INST_IDENTITY"
+          BIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$PLIST")
+          codesign --force --options runtime --entitlements src-tauri/Entitlements.plist --sign "$APP_IDENTITY" "$APP/Contents/MacOS/$BIN"
+          codesign --force --options runtime --entitlements src-tauri/Entitlements.plist --sign "$APP_IDENTITY" "$APP"
+          codesign --verify --deep --strict "$APP"
+          mkdir -p build/macos
+          productbuild --component "$APP" /Applications --sign "$INST_IDENTITY" build/macos/UmmahSync.pkg
+          ls -la build/macos
+      - name: Upload build to App Store Connect
+        script: |
+          set -euo pipefail
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          test -f build/macos/UmmahSync.pkg
+          xcrun altool --upload-app --type osx -f build/macos/UmmahSync.pkg \
+            --apiKey "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" --verbose
+    artifacts:
+      - build/macos/*.pkg
+      - build-macos.log
