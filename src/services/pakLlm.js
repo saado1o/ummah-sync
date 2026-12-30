@@ -4,7 +4,14 @@
  * with graceful offline/E2E fallback so the UI stays 100% responsive.
  */
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://ummah-sync.onrender.com';
+// AI requests use the same-origin serverless API on the web (so they never
+// depend on the legacy Render host). Native Capacitor/Tauri shells need an
+// absolute URL because their local asset origin cannot serve /api routes.
+const REMOTE_API_URL = 'https://ummah-sync.space';
+const isNativeShell =
+  typeof window !== 'undefined' &&
+  Boolean(window.Capacitor?.isNativePlatform?.() || window.__TAURI_INTERNALS__ || window.__TAURI__);
+export const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || (isNativeShell ? REMOTE_API_URL : '')).replace(/\/+$/, '');
 export const PAK_LLM_MODEL = 'pak-llm-v3-ummah';
 export const PAK_LLM_CHAT_ID = 'Pak-LLM AI';
 

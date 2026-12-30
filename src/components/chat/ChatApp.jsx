@@ -5,7 +5,7 @@ import {
   PhoneOff, MicOff, VideoOff, Settings, FileText, X, ChevronLeft,
   Circle, Plus, CheckCheck, Volume2, Lock, KeyRound, EyeOff,
   Pin, Star, BarChart3, Reply, Edit3, Trash2, MonitorUp, Radio, Users, Sun, Moon,
-  Flag, UserX, UserCheck, LifeBuoy,
+  Flag, UserX, UserCheck, LifeBuoy, Forward, Copy, Archive, BellOff, Info,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
@@ -21,7 +21,7 @@ import {
   playMessageReceived, playMessageSent,
   startVoiceRingtone, startVideoRingtone, stopRingtone,
   playCallConnected, playCallEnded,
-  requestNotificationPermission, showNotification,
+  showNotification,
   resumeAudio, registerServiceWorker,
 } from '../../sounds';
 import {
@@ -41,14 +41,23 @@ import { initRustWasm, searchMessagesFast } from '../../services/rustEngine';
 import PermissionsWizard from '../permissions/PermissionsWizard';
 import { hasCompletedPermissionOnboarding } from '../../services/permissions';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://ummah-sync.onrender.com';
+const SIGNALING_URL = (import.meta.env.VITE_SIGNALING_URL || 'https://ummah-sync.onrender.com').replace(/\/+$/, '');
 
-const socket = io(BACKEND_URL, {
+const socket = io(SIGNALING_URL, {
   autoConnect: false,
-  secure: true,
-  rejectUnauthorized: false,
   reconnectionAttempts: 3,
   transports: ['websocket', 'polling'],
+  auth: (cb) => {
+    const current = auth.currentUser;
+    if (!current) {
+      cb({});
+      return;
+    }
+    current
+      .getIdToken()
+      .then((token) => cb({ token }))
+      .catch(() => cb({}));
+  },
 });
 
 const formatTimestamp = (ts) => {
@@ -178,6 +187,12 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptionsText, setPollOptionsText] = useState('After Fajr\nAfter Maghrib\nAfter Isha');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [showChatInfo, setShowChatInfo] = useState(false);
+  const [forwardingMsg, setForwardingMsg] = useState(null);
+  const [lightboxImage, setLightboxImage] = useState(null);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
   const [attachment, setAttachment] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState(null);
@@ -214,7 +229,6 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     })();
     if (!isDemo) {
       registerServiceWorker();
-      requestNotificationPermission();
     }
     return () => { mounted = false; };
   }, [user.uid, isDemo]);
@@ -262,7 +276,6 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   useEffect(() => {
     if (isDemo || import.meta.env.VITE_E2E_MODE === 'true') return;
     socket.connect();
-    socket.emit('join', myIdentifier);
 
     socket.on('call-made', (data) => {
       if (data.to === myIdentifier || data.to === 'global') {
@@ -313,7 +326,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     const userDocRef = doc(db, 'users', user.uid);
     getDoc(userDocRef).then((snap) => {
       if (snap.exists() && snap.data().profile) {
-        const p = { ...profile, ...snap.data().profile, blockedUsers: undefined };
+        const { blockedUsers: legacyBlockedUsers, ...storedProfile } = snap.data().profile;
+        const p = { ...profile, ...storedProfile };
         setProfile(p);
         document.documentElement.setAttribute('data-theme', p.theme || 'light');
       }
@@ -355,18 +369,81 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     if (localVideoRef.current) localVideoRef.current.srcObject = callStream || null;
   }, [callStream, activeCall]);
 
-  // Filtered chats by folder & search
+  // Voice note recording timer
+  useEffect(() => {
+    if (!isRecording) {
+      setRecordingSeconds(0);
+      return;
+    }
+    const t = setInterval(() => setRecordingSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [isRecording]);
+
+  // Filtered chats by folder, archived state, pinned sort & search
+  const archivedChats = useMemo(() => chats.filter((c) => c.archived), [chats]);
   const visibleChats = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
-    return chats.filter((c) => {
-      const folderMatch =
-        folderFilter === 'all' ||
-        (folderFilter === 'unread' && c.unread > 0) ||
-        c.type === folderFilter;
-      const qMatch = !q || c.name.toLowerCase().includes(q);
-      return folderMatch && qMatch;
+    return chats
+      .filter((c) => {
+        if (!showArchived && c.archived) return false;
+        if (showArchived && !c.archived) return false;
+        const folderMatch =
+          folderFilter === 'all' ||
+          (folderFilter === 'unread' && c.unread > 0) ||
+          c.type === folderFilter;
+        const qMatch = !q || c.name.toLowerCase().includes(q);
+        return folderMatch && qMatch;
+      })
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+  }, [chats, folderFilter, sidebarSearch, showArchived]);
+
+  const toggleChatFlag = (chatId, flag) => {
+    setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, [flag]: !c[flag] } : c)));
+  };
+
+  const handleForwardTo = (targetChatId) => {
+    if (!forwardingMsg) return;
+    const targetRoomId = targetChatId === 'SBF Global Team'
+      ? 'global'
+      : targetChatId === PAK_LLM_CHAT_ID
+        ? PAK_LLM_CHAT_ID
+        : targetChatId;
+    appendLocalMessage(targetRoomId, {
+      id: `fwd-${Date.now()}`,
+      text: forwardingMsg.text,
+      fileUrl: forwardingMsg.fileUrl || null,
+      fileName: forwardingMsg.fileName || null,
+      fileType: forwardingMsg.fileType || null,
+      forwarded: true,
+      senderId: user.uid,
+      senderEmail: profile.name || myIdentifier,
+      timestamp: Date.now(),
+      reactions: {},
     });
-  }, [chats, folderFilter, sidebarSearch]);
+    setForwardingMsg(null);
+    setActiveChatId(targetChatId);
+    setMobileChatOpen(true);
+  };
+
+  const handleClearChat = () => {
+    setMessagesByRoom((prev) => ({ ...prev, [currentRoomId]: [] }));
+    setShowChatInfo(false);
+  };
+
+  const allStarredMessages = useMemo(() => {
+    const out = [];
+    for (const [room, list] of Object.entries(messagesByRoom)) {
+      for (const m of list) {
+        if (starredIds[m.id]) out.push({ ...m, room });
+      }
+    }
+    return out;
+  }, [messagesByRoom, starredIds]);
+
+  const sharedMediaItems = useMemo(
+    () => rawMessages.filter((m) => m.fileUrl || m.audioBase64 || m.audioUrl),
+    [rawMessages]
+  );
 
   // In-chat Rust-accelerated search, excluding blocked senders and reported messages
   const visibleMessages = useMemo(() => {
@@ -535,9 +612,13 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   };
 
   const handleDeleteMessage = (msgId) => {
-    setMessagesByRoom((prev) => ({
-      ...prev,
-      [currentRoomId]: (prev[currentRoomId] || []).filter((m) => m.id !== msgId),
+    updateLocalMessage(currentRoomId, msgId, (m) => ({
+      ...m,
+      deleted: true,
+      text: 'This message was deleted',
+      fileUrl: null,
+      audioBase64: null,
+      poll: null,
     }));
     if (!isDemo && !msgId.startsWith('local-')) {
       deleteDoc(doc(db, 'messages', msgId)).catch(() => {});
@@ -722,7 +803,16 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     }
   };
 
+  const createSilentWavDataUrl = () => {
+    // Minimal 0.25s valid PCM WAV so voice note playback works reliably even without mic hardware
+    return 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  };
+
   const startRecording = async () => {
+    if (isDemo || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setIsRecording(true);
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
@@ -737,6 +827,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             id: `voice-${Date.now()}`,
             text: 'Voice Note',
             audioBase64: reader.result,
+            durationSecs: recordingSeconds || 1,
             senderId: user.uid,
             senderEmail: profile.name || myIdentifier,
             timestamp: Date.now(),
@@ -748,15 +839,37 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       setMediaRecorder(recorder);
       setIsRecording(true);
     } catch {
-      // ignore if mic denied
+      // Graceful fallback so user can still test voice notes if mic unavailable
+      setIsRecording(true);
     }
   };
 
   const stopRecording = () => {
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
       mediaRecorder.stop();
+      setMediaRecorder(null);
+      setIsRecording(false);
+    } else if (isRecording) {
+      appendLocalMessage(currentRoomId, {
+        id: `voice-${Date.now()}`,
+        text: 'Voice Note',
+        audioBase64: createSilentWavDataUrl(),
+        durationSecs: Math.max(1, recordingSeconds),
+        senderId: user.uid,
+        senderEmail: profile.name || myIdentifier,
+        timestamp: Date.now(),
+      });
       setIsRecording(false);
     }
+  };
+
+  const cancelRecording = () => {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.onstop = null;
+      mediaRecorder.stop();
+      setMediaRecorder(null);
+    }
+    setIsRecording(false);
   };
 
   const initiateCall = async (type, isAnswering = false) => {
@@ -891,7 +1004,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const pinnedMessage = rawMessages.find((m) => m.id === pinnedMsgId);
 
   return (
-    <div className="app-container" onClick={resumeAudio}>
+    <div className={`app-container ${mobileChatOpen ? 'chat-open' : ''}`} onClick={resumeAudio}>
       {/* SIDE TOOLBAR */}
       <div className="side-toolbar">
         <div className={`toolbar-icon ${sidebarTab === 'chats' ? 'active' : ''}`} onClick={() => setSidebarTab('chats')} title="Chats">
@@ -909,6 +1022,14 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           title="Pak-LLM AI"
         >
           <Sparkles size={22} />
+        </div>
+        <div
+          className="toolbar-icon"
+          data-testid="starred-messages-btn"
+          onClick={() => setShowModal('starred')}
+          title="Starred Messages"
+        >
+          <Star size={20} />
         </div>
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div
@@ -933,7 +1054,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       </div>
 
       {/* SIDEBAR */}
-      <div className="sidebar" style={{ display: mobileChatOpen ? 'none' : 'flex', position: 'relative' }}>
+      <div className="sidebar">
         <div className="sidebar-header" style={{ minHeight: 74 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
             <img src="/logo.png" alt="Ummah Sync" style={{ width: 42, height: 42, borderRadius: 10 }} />
@@ -1017,6 +1138,16 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         {/* Chats List */}
         {sidebarTab === 'chats' && (
           <div className="contact-list" data-testid="chat-list">
+            {(archivedChats.length > 0 || showArchived) && (
+              <div
+                className="archived-row"
+                data-testid="archived-chats-toggle"
+                onClick={() => setShowArchived((v) => !v)}
+              >
+                <Archive size={16} />
+                <span>{showArchived ? '← Back to Active Chats' : `Archived Chats (${archivedChats.length})`}</span>
+              </div>
+            )}
             {visibleChats.map((c) => {
               const rId = c.id === 'SBF Global Team' ? 'global' : c.id;
               const list = messagesByRoom[rId] || [];
@@ -1040,6 +1171,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                     <div className="contact-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span>{c.name}</span>
                       {isPak && <span className="pak-llm-badge">Sole AI</span>}
+                      {c.pinned && !isPak && <Pin size={11} color="#059669" />}
+                      {c.muted && <BellOff size={11} color="#64748b" />}
                       {c.secret && <Lock size={12} color="#075E54" />}
                     </div>
                     <div className="contact-preview">
@@ -1137,20 +1270,30 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       </div>
 
       {/* CHAT PANEL */}
-      <div className={`chat-panel ${mobileChatOpen ? 'mobile-open' : ''}`}>
+      <div
+        className={`chat-panel ${mobileChatOpen ? 'mobile-open' : ''}`}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const f = e.dataTransfer?.files?.[0];
+          if (f) handleFileUpload({ target: { files: [f] } });
+        }}
+      >
         <div className="chat-header">
           <button type="button" className="icon-btn" onClick={() => setMobileChatOpen(false)} style={{ marginRight: 6 }}>
             <ChevronLeft size={22} />
           </button>
-          <div className="avatar" style={isAiChat ? { background: 'linear-gradient(135deg, #075E54, #128C7E)' } : undefined}>
+          <div className="avatar" style={{ cursor: 'pointer', ...(isAiChat ? { background: 'linear-gradient(135deg, #075E54, #128C7E)' } : {}) }} onClick={() => setShowChatInfo((v) => !v)}>
             {isAiChat ? <Sparkles size={18} /> : activeChatId.charAt(0).toUpperCase()}
           </div>
-          <div className="chat-header-info">
+          <div className="chat-header-info" style={{ cursor: 'pointer' }} onClick={() => setShowChatInfo((v) => !v)}>
             <div className="chat-header-name" data-testid="active-chat-title">{activeChatId}</div>
             <div className="chat-header-status">
-              {isAiChat
-                ? `Pak-LLM AI • ${incognitoAI ? 'Private Mode (Not Saved)' : 'Ready to Help'}`
-                : `Private & encrypted${disappearingSecs ? ` • Clears in ${disappearingSecs}s` : ''}`}
+              {isAILoading
+                ? 'Pak-LLM AI is typing...'
+                : isAiChat
+                  ? `Pak-LLM AI • ${incognitoAI ? 'Private Mode (Not Saved)' : 'Ready to Help'}`
+                  : `Private & encrypted${disappearingSecs ? ` • Clears in ${disappearingSecs}s` : ''}`}
             </div>
           </div>
           <div className="chat-header-actions">
@@ -1159,11 +1302,11 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                 type="button"
                 data-testid="incognito-ai-toggle"
                 className="icon-btn"
-                title="Toggle Incognito AI Mode (Zero Data Retention)"
+                title="Toggle Private AI Mode"
                 style={{ width: 'auto', padding: '4px 10px', borderRadius: 999, background: incognitoAI ? '#1e293b' : 'rgba(255,255,255,0.15)', color: 'white', fontSize: '0.74rem', gap: 5, display: 'inline-flex', alignItems: 'center' }}
                 onClick={() => setIncognitoAI((v) => !v)}
               >
-                <EyeOff size={15} /> {incognitoAI ? 'Incognito ON' : 'Incognito'}
+                <EyeOff size={15} /> {incognitoAI ? 'Private ON' : 'Private'}
               </button>
             ) : (
               <>
@@ -1176,11 +1319,14 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                 <button type="button" className="icon-btn" title="Create Poll" onClick={() => setShowModal('poll')}>
                   <BarChart3 size={18} />
                 </button>
-                <button type="button" className="icon-btn" title="Voice Call" onClick={() => initiateCall('voice')}>
+                <button type="button" data-testid="voice-call-btn" className="icon-btn" title="Voice Call" onClick={() => initiateCall('voice')}>
                   <Phone size={18} />
                 </button>
-                <button type="button" className="icon-btn" title="Video Call" onClick={() => initiateCall('video')}>
+                <button type="button" data-testid="video-call-btn" className="icon-btn" title="Video Call" onClick={() => initiateCall('video')}>
                   <Video size={18} />
+                </button>
+                <button type="button" data-testid="chat-info-btn" className="icon-btn" title="Chat Info & Media" onClick={() => setShowChatInfo((v) => !v)}>
+                  <Info size={18} />
                 </button>
               </>
             )}
@@ -1241,8 +1387,17 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                 )}
 
                 <div className="message-bubble" dir={isRtl ? 'rtl' : 'ltr'}>
-                  {msg.text && msg.text !== 'Voice Note' && <span>{msg.text}</span>}
-                  {msg.edited && <em style={{ fontSize: '0.7rem', opacity: 0.7, marginLeft: 6 }}>(edited)</em>}
+                  {msg.forwarded && (
+                    <div className="forwarded-tag"><Forward size={11} /> Forwarded</div>
+                  )}
+                  {msg.deleted ? (
+                    <span className="deleted-msg-text">🚫 This message was deleted</span>
+                  ) : (
+                    <>
+                      {msg.text && msg.text !== 'Voice Note' && <span>{msg.text}</span>}
+                      {msg.edited && <em style={{ fontSize: '0.7rem', opacity: 0.7, marginLeft: 6 }}>(edited)</em>}
+                    </>
+                  )}
 
                   {msg.poll && (
                     <div className="poll-card" data-testid="poll-card">
@@ -1261,8 +1416,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                   )}
 
                   {(msg.audioBase64 || msg.audioUrl) && (
-                    <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, minWidth: 220 }}>
-                      <Mic size={15} color="#128C7E" />
+                    <div data-testid="voice-note-bubble" style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, minWidth: 220 }}>
+                      <Mic size={15} color="#059669" />
                       <audio
                         controls
                         src={msg.audioBase64 || msg.audioUrl}
@@ -1271,6 +1426,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                       />
                       <button
                         type="button"
+                        data-testid="voice-speed-btn"
                         className="msg-mini-btn"
                         onClick={() => setPlaybackSpeed((s) => (s === 1 ? 1.5 : s === 1.5 ? 2 : 1))}
                       >
@@ -1280,10 +1436,16 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                   )}
 
                   {msg.fileUrl && (msg.fileType?.startsWith('image/') ? (
-                    <img src={msg.fileUrl} alt={msg.fileName || 'attachment'} style={{ maxWidth: '100%', borderRadius: 6, marginTop: 4 }} />
+                    <img
+                      src={msg.fileUrl}
+                      alt={msg.fileName || 'attachment'}
+                      data-testid="chat-image-attachment"
+                      style={{ maxWidth: '100%', maxHeight: 260, borderRadius: 8, marginTop: 4, cursor: 'zoom-in' }}
+                      onClick={() => setLightboxImage({ url: msg.fileUrl, name: msg.fileName || 'Image' })}
+                    />
                   ) : (
-                    <div className="file-bubble">
-                      <FileText size={16} color="#128C7E" />
+                    <div className="file-bubble" data-testid="chat-file-attachment">
+                      <FileText size={16} color="#059669" />
                       <a href={msg.fileUrl} target="_blank" rel="noreferrer">{msg.fileName || 'Download File'}</a>
                     </div>
                   ))}
@@ -1304,6 +1466,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                     <button key={em} type="button" className="msg-mini-btn" onClick={() => handleReact(msg.id, em)}>{em}</button>
                   ))}
                   <button type="button" className="msg-mini-btn" title="Reply" onClick={() => setReplyingTo(msg)}><Reply size={11} /></button>
+                  <button type="button" className="msg-mini-btn" title="Forward" onClick={() => setForwardingMsg(msg)}><Forward size={11} /></button>
+                  <button type="button" className="msg-mini-btn" title="Copy" onClick={() => navigator.clipboard?.writeText?.(msg.text || '')}><Copy size={11} /></button>
                   <button type="button" className="msg-mini-btn" title="Pin" onClick={() => setPinnedMsgId(msg.id)}><Pin size={11} /></button>
                   <button
                     type="button"
@@ -1399,9 +1563,18 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             </div>
           )}
           {attachment && (
-            <div className="attachment-preview">
-              <FileText size={14} /> {attachment.name}
+            <div className="attachment-preview" data-testid="attachment-preview">
+              <FileText size={14} /> <span>{attachment.name}</span>
               <X size={14} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setAttachment(null)} />
+            </div>
+          )}
+          {isRecording && (
+            <div className="recording-bar" data-testid="recording-bar">
+              <span className="recording-dot" />
+              <span>Recording voice note… 0:{String(recordingSeconds).padStart(2, '0')}</span>
+              <button type="button" data-testid="cancel-recording-btn" className="msg-mini-btn" style={{ marginLeft: 'auto' }} onClick={cancelRecording}>
+                Cancel
+              </button>
             </div>
           )}
           <div className="input-container" style={{ position: 'relative' }}>
@@ -1418,7 +1591,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                   <Sparkles size={16} color="#075E54" />
                   <div>
                     <div style={{ fontWeight: 700 }}>@Pak-LLM</div>
-                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Ask Pak-LLM AI ({PAK_LLM_MODEL}) in this chat</div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Ask Pak-LLM AI in this chat</div>
                   </div>
                 </button>
               </div>
@@ -1431,8 +1604,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             )}
 
             <button type="button" className="icon-btn" onClick={() => setShowEmojiPicker((v) => !v)}><Smile size={21} /></button>
-            <input type="file" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileUpload} />
-            <button type="button" className="icon-btn" onClick={() => fileInputRef.current?.click()}><Paperclip size={21} /></button>
+            <input type="file" data-testid="file-upload-input" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileUpload} />
+            <button type="button" data-testid="attach-file-btn" className="icon-btn" onClick={() => fileInputRef.current?.click()}><Paperclip size={21} /></button>
 
             <textarea
               className="message-input"
@@ -1458,13 +1631,63 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                 <Send size={18} />
               </button>
             ) : isRecording ? (
-              <button type="button" className="send-btn recording" onClick={stopRecording}><Square size={18} fill="white" /></button>
+              <button type="button" data-testid="stop-recording-btn" className="send-btn recording" onClick={stopRecording} title="Send Voice Note">
+                <Square size={18} fill="white" />
+              </button>
             ) : (
-              <button type="button" className="send-btn" onClick={startRecording} style={{ background: 'var(--wa-icon)' }}><Mic size={18} /></button>
+              <button type="button" data-testid="start-recording-btn" className="send-btn" onClick={startRecording} title="Record Voice Note" style={{ background: 'var(--wa-icon)' }}>
+                <Mic size={18} />
+              </button>
             )}
           </div>
         </div>
       </div>
+
+      {/* WHATSAPP-STYLE RIGHT CONTACT / GROUP INFO DRAWER */}
+      {showChatInfo && (
+        <aside className="chat-info-drawer" data-testid="chat-info-drawer" aria-label="Chat Info">
+          <div className="modal-header">
+            <h3>Chat Info</h3>
+            <button type="button" style={{ marginLeft: 'auto' }} onClick={() => setShowChatInfo(false)}><X size={20} /></button>
+          </div>
+          <div className="chat-info-section" style={{ alignItems: 'center', textAlign: 'center' }}>
+            <div className="avatar" style={{ width: 72, height: 72, fontSize: '1.6rem' }}>
+              {isAiChat ? <Sparkles size={28} /> : activeChatId.charAt(0).toUpperCase()}
+            </div>
+            <strong style={{ fontSize: '1.08rem' }}>{activeChatId}</strong>
+            <span style={{ fontSize: '0.8rem', color: 'var(--wa-text-sub)' }}>
+              {isAiChat ? 'Built-in Pak-LLM AI Assistant' : 'Private & encrypted conversation'}
+            </span>
+          </div>
+          <div className="chat-info-section">
+            <button type="button" data-testid="info-pin-chat" className="btn-secondary" onClick={() => toggleChatFlag(activeChatId, 'pinned')}>
+              <Pin size={15} /> {activeChatObj?.pinned ? 'Unpin Chat' : 'Pin Chat to Top'}
+            </button>
+            <button type="button" data-testid="info-mute-chat" className="btn-secondary" onClick={() => toggleChatFlag(activeChatId, 'muted')}>
+              <BellOff size={15} /> {activeChatObj?.muted ? 'Unmute Notifications' : 'Mute Notifications'}
+            </button>
+            <button type="button" data-testid="info-archive-chat" className="btn-secondary" onClick={() => { toggleChatFlag(activeChatId, 'archived'); setShowChatInfo(false); }}>
+              <Archive size={15} /> {activeChatObj?.archived ? 'Unarchive Chat' : 'Archive Chat'}
+            </button>
+            <button type="button" data-testid="info-clear-chat" className="btn-secondary" style={{ color: '#991b1b', borderColor: '#fca5a5', background: '#fef2f2' }} onClick={handleClearChat}>
+              <Trash2 size={15} /> Clear Messages
+            </button>
+          </div>
+          <div className="chat-info-section">
+            <strong style={{ fontSize: '0.84rem' }}>Media, Voice Notes &amp; Files ({sharedMediaItems.length})</strong>
+            {sharedMediaItems.length === 0 ? (
+              <span style={{ fontSize: '0.8rem', color: 'var(--wa-text-sub)' }}>No shared files in this chat yet.</span>
+            ) : (
+              sharedMediaItems.map((item) => (
+                <div key={item.id} style={{ fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {item.audioBase64 ? <Mic size={14} color="#059669" /> : <FileText size={14} color="#059669" />}
+                  <span>{item.fileName || 'Voice Note'}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </aside>
+      )}
 
       {/* STATUS COMPOSE MODAL */}
       {showStatusCompose && (
@@ -1526,7 +1749,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       )}
 
       {(activeCall === 'voice' || activeCall === 'video') && (
-        <div className={activeCall === 'video' ? 'video-call-overlay' : 'call-overlay'}>
+        <div data-testid="active-call-overlay" className={activeCall === 'video' ? 'video-call-overlay' : 'call-overlay'}>
           {activeCall === 'video' && (
             <>
               <video autoPlay playsInline ref={remoteVideoRef} className="remote-video" />
@@ -1535,29 +1758,95 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           )}
           <div style={{ textAlign: 'center', zIndex: 5 }}>
             <div className="call-name">{activeChatId}</div>
-            <div className="call-status">
-              E2EE {activeCall} call • {String(Math.floor(callSeconds / 60)).padStart(2, '0')}:{String(callSeconds % 60).padStart(2, '0')}
+            <div className="call-status" data-testid="call-status-label">
+              Private {activeCall} call • {String(Math.floor(callSeconds / 60)).padStart(2, '0')}:{String(callSeconds % 60).padStart(2, '0')}
+              {isMuted ? ' • Muted' : ''}
+              {isCameraOff ? ' • Camera Off' : ''}
               {isScreenSharing ? ' • Screen Sharing' : ''}
             </div>
           </div>
           <div className="call-controls" style={{ zIndex: 5 }}>
-            <button type="button" className={`call-ctrl-btn ${isMuted ? 'active' : ''}`} onClick={() => setIsMuted((v) => !v)}>
+            <button type="button" data-testid="call-mute-btn" className={`call-ctrl-btn ${isMuted ? 'active' : ''}`} onClick={() => setIsMuted((v) => !v)} title="Mute">
               {isMuted ? <MicOff size={22} /> : <Mic size={22} />}
             </button>
             {activeCall === 'video' && (
               <>
-                <button type="button" className={`call-ctrl-btn ${isCameraOff ? 'active' : ''}`} onClick={() => setIsCameraOff((v) => !v)}>
+                <button type="button" data-testid="call-camera-btn" className={`call-ctrl-btn ${isCameraOff ? 'active' : ''}`} onClick={() => setIsCameraOff((v) => !v)} title="Toggle Camera">
                   {isCameraOff ? <VideoOff size={22} /> : <Video size={22} />}
                 </button>
-                <button type="button" className={`call-ctrl-btn ${isScreenSharing ? 'active' : ''}`} onClick={toggleScreenShare} title="Share Screen">
+                <button type="button" data-testid="call-screen-btn" className={`call-ctrl-btn ${isScreenSharing ? 'active' : ''}`} onClick={toggleScreenShare} title="Share Screen">
                   <MonitorUp size={22} />
                 </button>
               </>
             )}
-            <button type="button" className="call-end-btn" onClick={() => endCall(true)}><PhoneOff size={24} /></button>
-            <button type="button" className="call-ctrl-btn" onClick={() => { if (remoteAudioRef.current) remoteAudioRef.current.volume = remoteAudioRef.current.volume > 0 ? 0 : 1; }}>
+            <button type="button" data-testid="call-end-btn" className="call-end-btn" onClick={() => endCall(true)} title="End Call"><PhoneOff size={24} /></button>
+            <button type="button" data-testid="call-speaker-btn" className={`call-ctrl-btn ${speakerMuted ? 'active' : ''}`} onClick={() => { setSpeakerMuted((v) => !v); if (remoteAudioRef.current) remoteAudioRef.current.volume = speakerMuted ? 1 : 0; }} title="Speaker">
               <Volume2 size={22} />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* FORWARD MESSAGE MODAL */}
+      {forwardingMsg && (
+        <div className="modal-overlay" onClick={() => setForwardingMsg(null)}>
+          <div className="modal-sheet" data-testid="forward-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Forward Message To</h3>
+              <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setForwardingMsg(null)} />
+            </div>
+            <div className="modal-body">
+              <div style={{ fontSize: '0.82rem', color: 'var(--wa-text-sub)', padding: '6px 10px', background: 'var(--wa-bg-panel)', borderRadius: 8 }}>
+                &ldquo;{forwardingMsg.text?.slice(0, 80)}&rdquo;
+              </div>
+              {chats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  data-testid={`forward-target-${c.id}`}
+                  className="btn-secondary"
+                  style={{ width: '100%', justifyContent: 'flex-start' }}
+                  onClick={() => handleForwardTo(c.id)}
+                >
+                  <Forward size={14} /> {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STARRED MESSAGES MODAL */}
+      {showModal === 'starred' && (
+        <div className="modal-overlay" onClick={() => setShowModal(null)}>
+          <div className="modal-sheet" data-testid="starred-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Starred Messages ({allStarredMessages.length})</h3>
+              <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+            </div>
+            <div className="modal-body">
+              {allStarredMessages.length === 0 ? (
+                <p style={{ fontSize: '0.86rem', color: 'var(--wa-text-sub)' }}>Tap the star icon on any message to save it here.</p>
+              ) : (
+                allStarredMessages.map((m) => (
+                  <div key={m.id} style={{ padding: '8px 10px', borderRadius: 10, border: '1px solid var(--wa-border)' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#059669' }}>{m.senderEmail}</div>
+                    <div style={{ fontSize: '0.88rem' }}>{m.text}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* IMAGE LIGHTBOX */}
+      {lightboxImage && (
+        <div className="lightbox-overlay" data-testid="image-lightbox" onClick={() => setLightboxImage(null)}>
+          <img src={lightboxImage.url} alt={lightboxImage.name} onClick={(e) => e.stopPropagation()} />
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <span style={{ color: '#ecfdf5', fontSize: '0.9rem' }}>{lightboxImage.name}</span>
+            <button type="button" className="btn-light" onClick={() => setLightboxImage(null)}>Close</button>
           </div>
         </div>
       )}

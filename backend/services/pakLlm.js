@@ -19,10 +19,16 @@ function getStatus() {
   return {
     provider: 'Pak-LLM AI',
     model: PAK_LLM_MODEL,
-    baseUrl: PAK_LLM_BASE_URL,
     soleModel: true,
     liveKeyConfigured: Boolean(process.env.PAK_LLM_API_KEY),
   };
+}
+
+function upstreamSignal(timeoutMs = 30000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
 function buildSuggestPrompt(action, text, context = '') {
@@ -91,11 +97,11 @@ async function chatCompletion(messages, { incognito = false } = {}) {
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
       stream: false,
     }),
+    signal: upstreamSignal(30000).signal,
   });
 
   if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(`Pak-LLM API error (${response.status}): ${errText}`);
+    throw new Error(`Pak-LLM upstream returned HTTP ${response.status}`);
   }
 
   const data = await response.json();
@@ -137,6 +143,7 @@ async function streamChatToSse(messages, res, { incognito = false } = {}) {
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
       stream: true,
     }),
+    signal: upstreamSignal(45000).signal,
   });
 
   if (!upstream.ok || !upstream.body) {

@@ -1,45 +1,40 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createPakLlmClient, PakLlmError, type ChatCompletionRequest } from '../../src/lib/pakllm/client.js';
-
-async function readJsonBody(req: IncomingMessage & { body?: unknown }): Promise<Record<string, unknown>> {
-  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  }
-  const text = Buffer.concat(chunks).toString('utf8');
-  return text ? (JSON.parse(text) as Record<string, unknown>) : {};
-}
+import { createPakLlmClient, type ChatCompletionRequest } from '../../src/lib/pakllm/client.js';
+import {
+  applySecurityHeaders,
+  sendJson,
+  enforceRateLimit,
+  readJsonBody,
+  requirePost,
+  validateChatMessages,
+  validateModel,
+  handleRouteError,
+} from '../_lib/security.js';
 
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
-  if (req.method !== 'POST') {
-    res.statusCode = 405;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ error: 'Method Not Allowed' }));
-    return;
-  }
+  applySecurityHeaders(res);
+  if (!requirePost(req, res)) return;
+  if (!enforceRateLimit(req, res, 'ai-chat', 30)) return;
 
   try {
     const body = await readJsonBody(req);
-    const messages = Array.isArray(body.messages) && body.messages.length > 0
-      ? (body.messages as ChatCompletionRequest['messages'])
-      : [{ role: 'user' as const, content: String(body.prompt ?? '') }];
-    const model = (body.model as ChatCompletionRequest['model']) ?? 'pak-llm-v3-ummah';
-    const stream = Boolean(body.stream);
-    const incognito = Boolean(body.incognito);
-    const temperature = typeof body.temperature === 'number' ? body.temperature : undefined;
+    const messages = validateChatMessages(body.messages, body.prompt) as ChatCompletionRequest['messages'];
+    const model = (validateModel(body.model) as ChatCompletionRequest['model']) ?? 'pak-llm-v3-ummah';
+    const stream = body.stream === true;
+    const incognito = body.incognito === true;
+    const temperature = typeof body.temperature === 'number' && body.temperature >= 0 && body.temperature <= 2
+      ? body.temperature
+      : undefined;
 
     const client = createPakLlmClient();
     if (!client.isConfigured()) {
       const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({
+      sendJson(res, 200, {
         model,
         incognito,
         fallback: true,
-        choices: [{ index: 0, message: { role: 'assistant', content: `As-salamu alaykum! Pak-LLM AI (${model}) proxy is ready. Configure PAK_LLM_API_KEY for live inference. Prompt received: "${lastUser}".` } }],
-      }));
+        choices: [{ index: 0, message: { role: 'assistant', content: `As-salamu alaykum! Pak-LLM AI (${model}) proxy is ready. Configure PAK_LLM_API_KEY for live inference. Prompt received: "${lastUser.slice(0, 200)}".` } }],
+      });
       return;
     }
 
@@ -48,7 +43,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
       if (upstream.body) {
         const reader = upstream.body.getReader();
         while (true) {
@@ -62,13 +57,8 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     }
 
     const data = await client.chatCompletions({ model, messages, stream: false, temperature, incognito });
-    res.statusCode = 200;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(data));
+    sendJson(res, 200, data);
   } catch (err) {
-    const status = err instanceof PakLlmError ? err.status : 500;
-    res.statusCode = status;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Pak-LLM chat failed' }));
+    handleRouteError(res, 'Pak-LLM chat', err);
   }
 }

@@ -1,0 +1,69 @@
+{
+  "app": {
+    "name": "Ummah Sync",
+    "iosName": "Ummah Sync: Private Messenger",
+    "playName": "Ummah Sync: Private Messenger",
+    "subtitle": "E2EE Chat, Calls & Pak-LLM AI",
+    "bundleId": "space.ummahsync.app",
+    "version": "1.0.0",
+    "iosBuildNumber": "1",
+    "macBuildNumber": "1",
+    "androidVersionCode": 1,
+    "windowsVersion": "1.0.0.0",
+    "sku": "UMMAH_SYNC_01",
+    "appleAppId": "6854240091",
+    "playAppId": "4973854525258533460",
+    "microsoftStoreId": "9PLLK7HGTDHM",
+    "website": "https://ummah-sync.space",
+    "supportUrl": "https://ummah-sync.space/contact",
+    "marketingUrl": "https://ummah-sync.space",
+    "privacyUrl": "https://ummah-sync.space/legal/privacy",
+    "termsUrl": "https://ummah-sync.space/legal/terms",
+    "supportEmail": "saad@sbf-consultancy.net",
+    "copyright": "2026 SBF Consultancy (Pvt.) Ltd."
+  },
+  "ios": {
+    "subtitle": "E2EE Chat, Calls & Pak-LLM AI",
+    "promotionalText": "Private, ad-free messaging for the global Ummah — encrypted chats, Channels, Communities, voice & video calls, and sovereign Pak-LLM AI.",
+    "keywords": "messaging,chat,islamic,muslim,encrypted,calls,community,urdu,pakistan,pakllm,halal,family",
+    "category": "SOCIAL_NETWORKING",
+    "secondaryCategory": "UTILITIES",
+    "whatsNew": "First release of Ummah Sync 1.0.0: end-to-end encrypted messaging, voice & video calls, voice notes, Channels & Communities, photo/document sharing, Pak-LLM AI assistant with Incognito mode, 2FA PIN lock, block & report, and in-app account deletion.",
+    "description": "Ummah Sync is a private, ad-free, Shariah-compliant messaging app built for families, mosques, schools, and community teams. Messages, voice notes, and calls are protected with end-to-end encryption, and your built-in AI assistant is sovereign Pak-LLM AI.\n\nKEY FEATURES\n• End-to-end encrypted messaging — client-side AES-256-GCM encryption with 60-digit Safety Numbers and Secret Chats\n• Broadcast Channels & Communities — share Masjid announcements and run study circles\n• Voice & video calls — WebRTC-powered calls with screen sharing\n• Voice notes & media — record voice notes with playback speed, share photos and documents\n• Pak-LLM AI — a dedicated assistant and inline @Pak-LLM mentions for Urdu translation, Islamic Adab drafting, summaries, and Incognito Zero-Retention mode\n• Privacy controls — 2FA PIN lock, disappearing messages, read receipts, block & report, and in-app account deletion\n• Works everywhere — iPhone, iPad, Android, Windows PC, Mac, and Web/PWA\n\nPRIVACY BY DESIGN\nNo ads, no third-party analytics trackers, and no sale of personal data. Account deletion is available in Settings & Privacy → Delete Account & Data.\n\nUmmah Sync is a project of SBF Consultancy (Pvt.) Ltd. — https://ummah-sync.space\nSupport: saad@sbf-consultancy.net"
+  },
+  "play": {
+    "title": "Ummah Sync: Private Messenger",
+    "shortDescription": "Encrypted private chat, calls, Channels & sovereign Pak-LLM AI.",
+    "fullDescription": "Ummah Sync is a private, ad-free, Shariah-compliant messaging app built for families, mosques, schools, and community teams. Your messages, voice notes, and calls are protected with end-to-end encryption, and your built-in assistant is sovereign Pak-LLM AI.\n\nKEY FEATURES\n• End-to-end encrypted messaging — client-side AES-256-GCM encryption with 60-digit Safety Numbers and Secret Chats\n• Broadcast Channels & Communities — share Masjid announcements and run study circles\n• Voice & video calls — WebRTC-powered calls with screen sharing\n• Voice notes & media — record voice notes with playback speed, share photos and documents\n• Pak-LLM AI — a dedicated assistant and inline @Pak-LLM mentions for Urdu translation, Islamic Adab drafting, summaries, and Incognito Zero-Retention mode\n• Privacy controls — 2FA PIN lock, disappearing messages, read receipts, block & report, and in-app account deletion\n• Works everywhere — Android, iPhone, iPad, Windows PC, Mac, and Web/PWA\n\nNo ads. No third-party analytics trackers. No sale of personal data.\n\nA project of SBF Consultancy (Pvt.) Ltd. — https://ummah-sync.space",
+    "releaseNotes": "First release of Ummah Sync 1.0.0: end-to-end encrypted messaging, voice & video calls, voice notes, Channels & Communities, photo/document sharing, Pak-LLM AI assistant with Incognito mode, 2FA PIN lock, block & report, and in-app account deletion."
+  },
+  "windows": {
+    "title": "Ummah Sync",
+    "shortDescription": "Private, end-to-end encrypted messaging, calls and sovereign Pak-LLM AI.",
+    "description": "Ummah Sync is a private, ad-free, Shariah-compliant messaging app for families, mosques, schools and community teams. Chat with end-to-end encryption, share photos and documents, send voice notes, make voice and video calls, follow Broadcast Channels and Communities, and ask sovereign Pak-LLM AI for Urdu translation, Islamic Adab drafting and summaries.\n\nFeatures:\n• End-to-end encrypted messages, voice notes and Secret Chats\n• Voice and video calls with screen sharing\n• Photo and document sharing\n• Broadcast Channels and Communities\n• Pak-LLM AI assistant with Incognito mode\n• 2FA PIN lock, disappearing messages, block and report, in-app account deletion\n\nNo ads. No third-party analytics trackers. A project of SBF Consultancy (Pvt.) Ltd. — https://ummah-sync.space",
+    "features": [
+      "End-to-end encrypted messaging with 60-digit Safety Numbers",
+      "Voice and video calls with screen sharing",
+      "Voice notes with 1x/1.5x/2x playback speed",
+      "Photo and document sharing",
+      "Broadcast Channels and Communities",
+      "Pak-LLM AI assistant with Incognito mode",
+      "2FA PIN lock and disappearing messages",
+      "Block, report and in-app account deletion",
+      "No ads and no third-party analytics trackers"
+    ],
+    "keywords": ["messaging", "encrypted chat", "islamic", "muslim", "calls", "community", "pak-llm"],
+    "category": "SocialNetworking",
+    "notesForCertification": "Ummah Sync is a private messaging client. Sign in with the review account below or create a free account with any email. Camera and microphone are used only for user-initiated video/voice calls, voice notes or attachments after explicit permission prompts. No purchases, ads, analytics SDKs or tracking. Account deletion is in Settings & Privacy -> Delete Account & Data. Demo account: appreview@ummah-sync.space / UmmahSync#Review2026"
+  },
+  "demoAccount": {
+    "email": "appreview@ummah-sync.space",
+    "password": "UmmahSync#Review2026"
+  },
+  "reviewContact": {
+    "firstName": "Saad",
+    "lastName": "Bin Farrukh",
+    "phone": "+92-345-3204802",
+    "email": "saad@sbf-consultancy.net"
+  }
+}

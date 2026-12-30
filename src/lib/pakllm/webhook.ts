@@ -74,18 +74,21 @@ export async function dispatchPakLlmWebhookEvent(
   rawBody: string,
   persistFn?: (record: Record<string, unknown>) => Promise<void>
 ): Promise<WebhookProcessResult> {
-  const eventType = String(event.type || event.event || 'unknown');
+  const eventType = String(event.type || event.event || 'unknown').slice(0, 100);
+  const rawId = typeof event.id === 'string' || typeof event.id === 'number' ? String(event.id).slice(0, 128) : '';
   const eventId =
-    event.id ||
+    rawId ||
     crypto.createHash('sha256').update(`${eventType}:${rawBody}`).digest('hex').slice(0, 24);
 
   if (processedEventIds.has(eventId)) {
     return { received: true, eventId, eventType, duplicate: true, handled: true };
   }
 
-  if (processedEventIds.size >= MAX_CACHE_SIZE) {
-    const oldestKey = processedEventIds.keys().next().value;
-    if (oldestKey) processedEventIds.delete(oldestKey);
+  // Bound the cache and drop entries older than 24h (replay window).
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  for (const [key, seenAt] of processedEventIds) {
+    if (processedEventIds.size <= MAX_CACHE_SIZE && seenAt > cutoff) break;
+    processedEventIds.delete(key);
   }
   processedEventIds.set(eventId, Date.now());
 

@@ -20,6 +20,7 @@ import AcceptableUse from './pages/legal/AcceptableUse';
 import AiPolicy from './pages/legal/AiPolicy';
 import IntellectualProperty from './pages/legal/IntellectualProperty';
 import LawEnforcement from './pages/legal/LawEnforcement';
+import DataDeletion from './pages/DataDeletion';
 import Login from './components/auth/Login';
 import ChatApp from './components/chat/ChatApp';
 
@@ -68,6 +69,7 @@ function App() {
         <Route path="/legal/ai-policy" element={<AiPolicy />} />
         <Route path="/legal/intellectual-property" element={<IntellectualProperty />} />
         <Route path="/legal/law-enforcement" element={<LawEnforcement />} />
+        <Route path="/data-deletion" element={<DataDeletion />} />
       </Route>
 
       <Route

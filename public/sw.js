@@ -13,15 +13,17 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('push', (e) => {
     let data = { title: 'ummah-sync', body: 'You have a new notification' };
     try { data = e.data.json(); } catch (_) { }
+    const safeTitle = String(data?.title || 'Ummah Sync').slice(0, 120);
+    const safeBody = String(data?.body || 'You have a new notification').slice(0, 400);
     e.waitUntil(
-        self.registration.showNotification(data.title, {
-            body: data.body,
-            icon: '/vite.svg',
-            badge: '/vite.svg',
+        self.registration.showNotification(safeTitle, {
+            body: safeBody,
+            icon: '/logo.png',
+            badge: '/logo.png',
             vibrate: [200, 100, 200],
             tag: data.tag || 'ummah-sync-notification',
             renotify: true,
-            data: data,
+            data: { ...data, title: safeTitle, body: safeBody },
         })
     );
 });
@@ -43,14 +45,18 @@ self.addEventListener('notificationclick', (e) => {
 
 // Listen for messages from the main thread (used for in-app  SW notification relay)
 self.addEventListener('message', (e) => {
+    if (e.origin && e.origin !== self.location.origin) return;
     if (e.data?.type === 'SHOW_NOTIFICATION') {
-        const { title, body, tag, vibrate } = e.data;
+        const title = String(e.data.title || 'Ummah Sync').slice(0, 120);
+        const body = String(e.data.body || '').slice(0, 400);
+        const tag = e.data.tag ? String(e.data.tag).slice(0, 80) : 'ummah-sync';
+        const vibrate = Array.isArray(e.data.vibrate) ? e.data.vibrate.slice(0, 6) : [200, 100, 200];
         self.registration.showNotification(title, {
             body,
-            icon: '/vite.svg',
-            badge: '/vite.svg',
+            icon: '/logo.png',
+            badge: '/logo.png',
             vibrate: vibrate || [200, 100, 200],
-            tag: tag || 'ummah-sync',
+            tag,
             renotify: true,
         });
     }

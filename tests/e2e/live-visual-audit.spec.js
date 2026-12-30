@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const LIVE_URL = process.env.AUDIT_URL || 'https://ummah-sync.space';
-const SHOT_DIR = 'C:/Users/saadf/.gemini/antigravity/brain/b01c0366-e8c2-44bf-a7c1-acd87f49d350/scratch/audit';
+const SHOT_DIR = 'test-results/live-audit';
+
+// Network-dependent audit of the deployed site. Run explicitly with
+// RUN_LIVE_AUDIT=1 npx playwright test tests/e2e/live-visual-audit.spec.js
+const runLiveAudit = process.env.RUN_LIVE_AUDIT === '1';
 
 const PAGES = [
   { slug: 'home', path: '/' },
@@ -20,6 +24,7 @@ const PAGES = [
 ];
 
 test.describe('Live Deployed UI/UX & Visual Audit on ummah-sync.space', () => {
+  test.skip(!runLiveAudit, 'Set RUN_LIVE_AUDIT=1 to run the live deployed-site audit');
   test.beforeAll(() => {
     fs.mkdirSync(SHOT_DIR, { recursive: true });
   });
@@ -37,7 +42,8 @@ test.describe('Live Deployed UI/UX & Visual Audit on ummah-sync.space', () => {
       page.on('console', onConsole);
       page.on('response', onResp);
 
-      await page.goto(`${LIVE_URL}${p.path}`, { waitUntil: 'networkidle' });
+      await page.goto(`${LIVE_URL}${p.path}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForLoadState('load', { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(250);
 
       const metrics = await page.evaluate(() => {

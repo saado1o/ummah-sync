@@ -1,63 +1,63 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createPakLlmClient, PakLlmError } from '../../src/lib/pakllm/client.js';
+import { createPakLlmClient } from '../../src/lib/pakllm/client.js';
+import {
+  applySecurityHeaders,
+  sendJson,
+  enforceRateLimit,
+  readJsonBody,
+  requirePost,
+  boundedString,
+  handleRouteError,
+} from '../_lib/security.js';
 
-async function readJsonBody(req: IncomingMessage & { body?: unknown }): Promise<Record<string, unknown>> {
-  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  const text = Buffer.concat(chunks).toString('utf8');
-  return text ? (JSON.parse(text) as Record<string, unknown>) : {};
-}
+const ALLOWED_AGENTS = new Set([
+  'call-center.turn',
+  'kyc.session',
+  'kyc.document',
+  'kyc.interview',
+  'interview.session',
+  'interview.turn',
+]);
 
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
-  res.setHeader('Content-Type', 'application/json');
-  if (req.method !== 'POST') {
-    res.statusCode = 405;
-    res.end(JSON.stringify({ error: 'Method Not Allowed' }));
-    return;
-  }
+  applySecurityHeaders(res);
+  if (!requirePost(req, res)) return;
+  if (!enforceRateLimit(req, res, 'ai-agents', 20)) return;
 
   try {
-    const body = await readJsonBody(req);
-    const agent = String(body.agent ?? '');
+    const raw = await readJsonBody(req, 5_000_000);
+    for (const key of ['frontImageBase64', 'backImageBase64', 'frameBase64']) {
+      if (raw[key] !== undefined && (typeof raw[key] !== 'string' || (raw[key] as string).length > 4_000_000)) {
+        sendJson(res, 400, { error: `${key} payload missing or too large` });
+        return;
+      }
+    }
+    const agent = String(raw.agent ?? '');
+    if (!ALLOWED_AGENTS.has(agent)) {
+      sendJson(res, 400, { error: 'Unsupported agent action' });
+      return;
+    }
+    const body = { ...raw } as Record<string, unknown>;
+    for (const key of ['sessionId', 'userId', 'candidateName', 'roleTitle', 'transcript', 'responseText', 'answer']) {
+      if (body[key] !== undefined) body[key] = boundedString(body[key], 4000, key === 'sessionId' || key === 'userId');
+    }
     const client = createPakLlmClient();
-
     if (!client.isConfigured()) {
-      res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true, agent, fallback: true }));
+      sendJson(res, 200, { ok: true, agent, fallback: true });
       return;
     }
 
     let result: unknown;
     switch (agent) {
-      case 'call-center.turn':
-        result = await client.callCenterTurn(body as never);
-        break;
-      case 'kyc.session':
-        result = await client.kycSession(body as never);
-        break;
-      case 'kyc.document':
-        result = await client.kycDocument(body as never);
-        break;
-      case 'kyc.interview':
-        result = await client.kycInterview(body as never);
-        break;
-      case 'interview.session':
-        result = await client.interviewSession(body as never);
-        break;
-      case 'interview.turn':
-        result = await client.interviewTurn(body as never);
-        break;
-      default:
-        res.statusCode = 400;
-        res.end(JSON.stringify({ error: `Unsupported agent action: ${agent}` }));
-        return;
+      case 'call-center.turn': result = await client.callCenterTurn(body as never); break;
+      case 'kyc.session': result = await client.kycSession(body as never); break;
+      case 'kyc.document': result = await client.kycDocument(body as never); break;
+      case 'kyc.interview': result = await client.kycInterview(body as never); break;
+      case 'interview.session': result = await client.interviewSession(body as never); break;
+      case 'interview.turn': result = await client.interviewTurn(body as never); break;
     }
-
-    res.statusCode = 200;
-    res.end(JSON.stringify(result));
+    sendJson(res, 200, result);
   } catch (err) {
-    res.statusCode = err instanceof PakLlmError ? err.status : 500;
-    res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Pak-LLM Enterprise Agent failed' }));
+    handleRouteError(res, 'Pak-LLM Enterprise Agent', err);
   }
 }

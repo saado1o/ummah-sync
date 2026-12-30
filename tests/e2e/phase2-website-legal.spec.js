@@ -53,7 +53,7 @@ test.describe('Phase 2: Website Upgrade, SBF Consultancy (Pvt.) Ltd. Footer & Le
     const search = page.getByLabel('Search FAQ');
     await search.fill('Pak-LLM');
     await expect(page.locator('.faq-question')).toHaveCount(3);
-    await page.getByRole('button', { name: 'Pak-LLM AI' }).click();
+    await page.getByRole('button', { name: 'Pak-LLM AI', exact: true }).click();
     await expect(page.locator('.faq-question')).toHaveCount(2);
     await expect(page.locator('.faq-list')).toContainText('Pak-LLM AI');
   });

@@ -15,16 +15,37 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    function isAllowedAttachment() {
+      return isUnder25MB()
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('audio/.*')
+          || request.resource.contentType.matches('video/.*')
+          || request.resource.contentType == 'application/pdf'
+          || request.resource.contentType == 'text/plain'
+          || request.resource.contentType == 'application/zip'
+          || request.resource.contentType == 'application/msword'
+          || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.*'
+        );
+    }
+
     // User-scoped file attachments
     match /uploads/{userId}/{allPaths=**} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.auth.uid == userId && isUnder25MB();
+      allow write: if isSignedIn() && request.auth.uid == userId
+        && isAllowedAttachment()
+        && request.resource.name.matches('.*');
     }
 
     // User-scoped 24h status media
     match /statuses/{userId}/{allPaths=**} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && request.auth.uid == userId && isUnder25MB();
+      allow write: if isSignedIn() && request.auth.uid == userId
+        && isUnder25MB()
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/.*')
+        );
     }
 
     // User-scoped profile avatars

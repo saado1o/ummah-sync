@@ -1,35 +1,42 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createPakLlmClient, PakLlmError } from '../../src/lib/pakllm/client.js';
-
-async function readJsonBody(req: IncomingMessage & { body?: unknown }): Promise<Record<string, unknown>> {
-  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  const text = Buffer.concat(chunks).toString('utf8');
-  return text ? (JSON.parse(text) as Record<string, unknown>) : {};
-}
+import { createPakLlmClient } from '../../src/lib/pakllm/client.js';
+import {
+  applySecurityHeaders,
+  sendJson,
+  enforceRateLimit,
+  readJsonBody,
+  requirePost,
+  validateChatMessages,
+  validateModel,
+  handleRouteError,
+} from '../_lib/security.js';
 
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
-  res.setHeader('Content-Type', 'application/json');
-  if (req.method !== 'POST') {
-    res.statusCode = 405;
-    res.end(JSON.stringify({ error: 'Method Not Allowed' }));
-    return;
-  }
+  applySecurityHeaders(res);
+  if (!requirePost(req, res)) return;
+  if (!enforceRateLimit(req, res, 'ai-video-chat', 20)) return;
 
   try {
-    const body = await readJsonBody(req);
+    const raw = await readJsonBody(req);
+    // Video chat payloads can carry frames; keep base64 inputs bounded.
+    for (const key of ['frameBase64', 'imageBase64', 'avatarImageBase64']) {
+      if (raw[key] !== undefined && (typeof raw[key] !== 'string' || (raw[key] as string).length > 4_000_000)) {
+        sendJson(res, 400, { error: `${key} payload missing or too large` });
+        return;
+      }
+    }
+    const body = { ...raw } as Record<string, unknown>;
+    if (body.model !== undefined) body.model = validateModel(body.model, true);
+    if (body.messages !== undefined) body.messages = validateChatMessages(body.messages, body.prompt);
+
     const client = createPakLlmClient();
     if (!client.isConfigured()) {
-      res.statusCode = 200;
-      res.end(JSON.stringify({ ok: true, fallback: true, model: 'pak-llm-v3-ummah', status: 'video-avatar-ready' }));
+      sendJson(res, 200, { ok: true, fallback: true, model: 'pak-llm-v3-ummah', status: 'video-avatar-ready' });
       return;
     }
-    const result = await client.videoChat(body);
-    res.statusCode = 200;
-    res.end(JSON.stringify(result));
+    const result = await client.videoChat(body as never);
+    sendJson(res, 200, result);
   } catch (err) {
-    res.statusCode = err instanceof PakLlmError ? err.status : 500;
-    res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Pak-LLM Video AI failed' }));
+    handleRouteError(res, 'Pak-LLM Video AI', err);
   }
 }

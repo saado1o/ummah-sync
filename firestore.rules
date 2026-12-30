@@ -10,10 +10,23 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // User profile, public E2EE keys, settings, and isolated daily backups
+    // User profile, privacy settings and block list. Private to the account owner.
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create, update: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['profile', 'blockedUsers', 'e2eePublicKey', 'updatedAt', 'createdAt'])
+        && (!('blockedUsers' in request.resource.data) || (
+              request.resource.data.blockedUsers is list
+              && request.resource.data.blockedUsers.size() <= 500
+          ))
+        && (!('profile' in request.resource.data) || (
+              request.resource.data.profile is map
+              && request.resource.data.profile.size() <= 20
+          ))
+        && (!('e2eePublicKey' in request.resource.data) || (
+              request.resource.data.e2eePublicKey is string
+              && request.resource.data.e2eePublicKey.size() <= 4096
+          ));
       allow delete: if isOwner(userId);
 
       match /backups/{backupDate} {
@@ -21,15 +34,34 @@ service cloud.firestore {
       }
     }
 
-    // End-to-End Encrypted Messages (ciphertext + iv)
+    // Encrypted messages (AES-256-GCM ciphertext + IV). Shape and size limits
+    // protect against storage abuse and message spoofing.
     match /messages/{messageId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+             'ciphertext', 'iv', 'e2eeEngine', 'fileUrl', 'fileName', 'fileType',
+             'replyTo', 'senderId', 'senderEmail', 'roomId', 'timestamp'
+           ])
         && request.resource.data.roomId is string
-        && request.resource.data.roomId.size() <= 200;
+        && request.resource.data.roomId.size() > 0
+        && request.resource.data.roomId.size() <= 200
+        && request.resource.data.ciphertext is string
+        && request.resource.data.ciphertext.size() <= 65536
+        && request.resource.data.iv is string
+        && request.resource.data.iv.size() <= 64
+        && request.resource.data.senderEmail is string
+        && request.resource.data.senderEmail.size() <= 200
+        && (!('senderEmail' in request.resource.data) || request.resource.data.senderEmail is string);
       allow update: if isSignedIn()
-        && resource.data.senderId == request.auth.uid;
+        && resource.data.senderId == request.auth.uid
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.roomId == resource.data.roomId
+        && request.resource.data.ciphertext is string
+        && request.resource.data.ciphertext.size() <= 65536
+        && request.resource.data.iv is string
+        && request.resource.data.iv.size() <= 64;
       allow delete: if isSignedIn()
         && resource.data.senderId == request.auth.uid;
     }
@@ -38,8 +70,15 @@ service cloud.firestore {
     match /statuses/{statusId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
-        && request.resource.data.ownerUid == request.auth.uid;
-      allow update, delete: if isSignedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+             'ownerUid', 'type', 'content', 'text', 'bg', 'ownerName', 'views', 'timestamp', 'mediaUrl'
+           ])
+        && (!('content' in request.resource.data) || (request.resource.data.content is string && request.resource.data.content.size() <= 2000));
+      allow update: if isSignedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if isSignedIn()
         && resource.data.ownerUid == request.auth.uid;
     }
 
@@ -48,14 +87,25 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.adminUid == request.auth.uid;
-      allow update, delete: if isSignedIn()
+      allow update: if isSignedIn()
+        && resource.data.adminUid == request.auth.uid
+        && request.resource.data.adminUid == resource.data.adminUid;
+      allow delete: if isSignedIn()
         && resource.data.adminUid == request.auth.uid;
     }
 
-    // Call History Logs (private per user)
+    // Call History Logs (private per user; owner validated on create and update)
     match /calls/{callId} {
-      allow read, write: if isSignedIn()
-        && (resource == null || resource.data.userId == request.auth.uid);
+      allow read, delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+             'userId', 'peer', 'type', 'direction', 'duration', 'timestamp', 'roomId'
+           ]);
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId;
     }
 
     // Abuse reports submitted from the app for moderation review.
@@ -63,9 +113,17 @@ service cloud.firestore {
     match /reports/{reportId} {
       allow create: if isSignedIn()
         && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+             'reporterUid', 'messageId', 'reportedSenderId', 'reportedSenderName',
+             'messageText', 'roomId', 'reason', 'details', 'createdAt', 'timestamp', 'status'
+           ])
         && request.resource.data.messageId is string
+        && request.resource.data.messageId.size() <= 200
         && request.resource.data.reason is string
-        && request.resource.data.status == 'open';
+        && request.resource.data.reason.size() <= 200
+        && request.resource.data.status == 'open'
+        && (!('details' in request.resource.data) || (request.resource.data.details is string && request.resource.data.details.size() <= 1000))
+        && (!('messageText' in request.resource.data) || (request.resource.data.messageText is string && request.resource.data.messageText.size() <= 2000));
       allow read, update, delete: if false;
     }
 

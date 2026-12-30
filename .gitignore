@@ -55,3 +55,8 @@ android/key.properties
 tauri-build.log
 store/tmp-*
 
+
+# Local release artifacts & QA captures
+releases/
+store-assets/qa-*.png
+

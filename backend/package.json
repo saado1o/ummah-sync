@@ -8,7 +8,12 @@
     "dev": "node server.js",
     "build": "echo 'No build step required for backend'"
   },
-  "keywords": ["ummah-sync", "pak-llm", "webrtc", "signaling"],
+  "keywords": [
+    "ummah-sync",
+    "pak-llm",
+    "webrtc",
+    "signaling"
+  ],
   "author": "SBF Consultancy (Pvt.) Ltd.",
   "license": "Proprietary",
   "type": "commonjs",
@@ -16,8 +21,6 @@
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
-    "firebase-admin": "^13.7.0",
-    "multer": "^2.1.1",
     "socket.io": "^4.8.3"
   }
 }

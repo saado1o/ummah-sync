@@ -1,48 +1,56 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createPakLlmClient, PakLlmError } from '../../src/lib/pakllm/client.js';
+import { createPakLlmClient } from '../../src/lib/pakllm/client.js';
+import {
+  applySecurityHeaders,
+  sendJson,
+  enforceRateLimit,
+  readJsonBody,
+  requirePost,
+  boundedString,
+  handleRouteError,
+} from '../_lib/security.js';
 
-async function readJsonBody(req: IncomingMessage & { body?: unknown }): Promise<Record<string, unknown>> {
-  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-  const text = Buffer.concat(chunks).toString('utf8');
-  return text ? (JSON.parse(text) as Record<string, unknown>) : {};
-}
+const ALLOWED_ACTIONS = new Set(['transcribe', 'synthesize', 'turn']);
 
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
-  res.setHeader('Content-Type', 'application/json');
-  if (req.method !== 'POST') {
-    res.statusCode = 405;
-    res.end(JSON.stringify({ error: 'Method Not Allowed' }));
-    return;
-  }
+  applySecurityHeaders(res);
+  if (!requirePost(req, res)) return;
+  if (!enforceRateLimit(req, res, 'ai-voice', 20)) return;
 
   try {
-    const body = await readJsonBody(req);
+    const body = await readJsonBody(req, 8_500_000);
     const action = String(body.action ?? 'turn');
+    if (!ALLOWED_ACTIONS.has(action)) {
+      sendJson(res, 400, { error: 'Invalid voice action' });
+      return;
+    }
+    if (body.text !== undefined) body.text = boundedString(body.text, 5000);
+    if (body.language !== undefined) body.language = boundedString(body.language, 16) || 'ur';
+    if (body.audioBase64 !== undefined) {
+      if (typeof body.audioBase64 !== 'string' || body.audioBase64.length > 8_000_000) {
+        sendJson(res, 400, { error: 'audio payload missing or too large' });
+        return;
+      }
+    }
     const client = createPakLlmClient();
 
     if (!client.isConfigured()) {
-      res.statusCode = 200;
-      res.end(JSON.stringify({
+      sendJson(res, 200, {
         ok: true,
         action,
         fallback: true,
         language: body.language ?? 'ur',
         transcript: body.text ?? 'As-salamu alaykum (Pak-LLM Voice AI ready)',
-      }));
+      });
       return;
     }
 
     let result: unknown;
     if (action === 'transcribe') result = await client.transcribeVoice(body);
-    else if (action === 'synthesize') result = await client.synthesizeVoice({ text: String(body.text ?? ''), ...body });
+    else if (action === 'synthesize') result = await client.synthesizeVoice({ text: String(body.text ?? ''), ...body } as never);
     else result = await client.voiceTurn(body);
-
-    res.statusCode = 200;
-    res.end(JSON.stringify(result));
+    sendJson(res, 200, result);
   } catch (err) {
-    res.statusCode = err instanceof PakLlmError ? err.status : 500;
-    res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Pak-LLM Voice AI failed' }));
+    handleRouteError(res, 'Pak-LLM Voice AI', err);
   }
 }
