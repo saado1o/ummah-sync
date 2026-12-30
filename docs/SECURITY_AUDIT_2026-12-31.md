@@ -18,7 +18,7 @@
 | Client-side web security | **Remediated** — strict CSP headers (production hash-based `script-src`), `frame-src` allow-list, Referrer-Policy, X-Content-Type-Options, removed Google social login, removed Firebase Analytics initialization, hardened Service Worker messaging, safe attachment/profile persistence |
 | Authentication & account lifecycle | **Remediated** — email + phone/PIN only (Firebase email/password provider), 6–8 digit PIN validation, in-app account deletion, demo review account, privacy policy + data deletion page |
 | Dependency vulnerabilities | **Remediated** — upgraded Firebase JS SDK 12 → 13.5.1, Capacitor 8.7.2, `glob` override, removed unused `@capacitor/assets` and backend `firebase-admin`/`multer`; `npm audit --omit=dev` = **0 vulnerabilities** for root and backend |
-| Automated verification | **62 passed, 0 failed** in Playwright suite (desktop + mobile) including new Phase 9 security tests; backend route tests pass; `backend` audit clean |
+| Automated verification | **60 passed, 0 failed** (2 flaky auto-retried) in Playwright suite (desktop + mobile) including new Phase 9 security tests; backend route tests pass; `backend` audit clean |
 
 ---
 
@@ -105,7 +105,7 @@
 
 ```bash
 npm run build                                   # success
-npx playwright test                             # 62 passed, 2 skipped (live audit gated by RUN_LIVE_AUDIT=1)
+npx playwright test                             # 60 passed, 2 skipped (live audit gated by RUN_LIVE_AUDIT=1)
 node scripts/publish-google-play.mjs --dry-run  # API auth, package, listing validated
 npm audit --omit=dev                            # found 0 vulnerabilities (root)
 (cd backend && npm audit --omit=dev)            # found 0 vulnerabilities
@@ -126,7 +126,7 @@ Runtime checks performed:
 3. **Firebase Storage not enabled on Spark plan:** Attachment uploads fall back to local blob URLs and therefore do not sync cross-device. Enable Storage (Blaze) or add an authenticated upload endpoint with strict validation, then deploy `storage.rules`.
 4. **macOS/iOS native builds:** GitHub Actions macOS jobs and Codemagic returned account billing/spending-limit errors at submission time. Once billing/quota is restored, push a tag or run `.github/workflows/ios-store.yml` / `macos-store.yml` (or `codemagic.yaml` workflows `ios-app-store` / `macos-app-store`); signing certificates/profiles and GitHub secrets are already configured.
 5. **Render free-tier cold starts:** Signaling backend sleeps after inactivity; upgrade or add uptime ping/monitor before review.
-6. **Test account & test data hygiene:** Rotate `appreview@ummah-sync.space` password after store reviews; delete orphan QA messages from Firestore `messages` collection (test messages with ciphertext `abc` / `Debug persist` / `Persist QA` and their user docs).
+6. **Test account & test data hygiene:** Rotate `appreview@ummah-sync.space` password after store reviews. Completed on 2026-12-31: QA/test accounts (`qa-live-*`, `e2e-*`) and their messages/user docs removed; legacy `http://localhost:3001/uploads/*` demo messages removed from Firestore `messages`; live production login now renders with zero console errors; live account-deletion flow verified end-to-end on `https://ummah-sync.space` (signed out, account login subsequently returns `INVALID_LOGIN_CREDENTIALS`).
 7. **Native CSP `unsafe-inline`:** The meta CSP retained `'unsafe-inline'` for `script-src` because Vite dev React Refresh injects an inline preamble. Production Vercel header uses hash-based CSP. Consider injecting a build-time CSP meta hash in `vite.config.js` for native bundles.
 8. **Secret scanning / monitoring:** Add Dependabot, GitHub secret scanning push protection, and server-side error monitoring (Sentry/self-hosted) in future iterations.
 
