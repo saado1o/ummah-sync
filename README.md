@@ -1,110 +1,36 @@
-# Ummah Sync — Private Communal Messaging & AI Collaboration
+# Ummah Sync (`ummah-sync.space`)
 
-[![License](https://img.shields.io/badge/License-Proprietary%20%2F%20CSR-075E54.svg)](https://sbf-consultancy.net)
-[![React](https://img.shields.io/badge/React-19.x-blue.svg)](https://react.dev)
-[![Vite](https://img.shields.io/badge/Vite-7.x-purple.svg)](https://vitejs.dev)
-[![Parent](https://img.shields.io/badge/Project%20of-SBF%20Consultancy-075E54.svg)](https://sbf-consultancy.net)
+[![Domain](https://img.shields.io/badge/Domain-ummah--sync.space-075E54.svg)](https://ummah-sync.space)
+[![AI](https://img.shields.io/badge/Sole%20AI-Pak--LLM%20AI-128C7E.svg)](https://pak-llm.com)
+[![Rust](https://img.shields.io/badge/Hyper--Optimized-Rust%20%2B%20WASM%20%2B%20Tauri-orange.svg)](https://www.rust-lang.org)
+[![Parent](https://img.shields.io/badge/Project%20of-SBF%20Consultancy%20(Pvt.)%20Ltd.-075E54.svg)](https://sbf-consultancy.net)
 
-> **Ummah Sync** is a secure, end-to-end encrypted, and Shariah-compliant communal communication platform engineered by **[SBF Consultancy](https://sbf-consultancy.net)**. It combines modern real-time WebRTC voice/video calling, base64 voice notes, and Google Gemini 2.0 AI assistance tailored specifically for Islamic decorum (Adab), professional translation, and community privacy.
+> **Ummah Sync** ([https://ummah-sync.space](https://ummah-sync.space)) is a Rust-hyper-optimized, end-to-end encrypted, Shariah-compliant communal messaging platform engineered by **[SBF Consultancy (Pvt.) Ltd.](https://sbf-consultancy.net)**. Powered **solely by Pak-LLM AI** (`pak-llm-v3-ummah`), it delivers WhatsApp & Telegram-caliber messaging, Broadcast Channels, Communities, Secret Chats, WebRTC calling, and native apps for **Web/PWA, iOS, Android, Windows PC, and macOS**.
 
----
+## Key Capabilities
+- **Rust-Accelerated End-to-End Encryption (E2EE)**: Client-side `X25519`/`ECDH` + `AES-256-GCM` encryption with 60-digit Safety Numbers, Secret Chats, and 2FA PIN lock.
+- **Sole Sovereign AI — Pak-LLM AI**: Dedicated Pak-LLM AI chat, inline `@Pak-LLM` mentions in any conversation, streaming SSE responses, Incognito AI mode, Nastaliq Urdu translation, and Shariah Adab refinement.
+- **WhatsApp & Telegram Feature Parity**: Replies, reactions, edits, deletes, polls, full-text Rust WASM search, chat folders, Broadcast Channels, Communities, Status/Stories, voice notes with playback speed, and targeted WebRTC voice/video calls with screen sharing.
+- **Multi-Platform Native Apps**: Web/PWA, Android & iOS (Capacitor 8), Windows PC & macOS (Rust Tauri v2).
+- **Authoritative Legal & Compliance Suite**: Full Terms of Service, Privacy Policy, Cookie Policy, Acceptable Use & Moderation, Pak-LLM AI Policy, IP/DMCA, Law Enforcement Guidelines, Security Architecture, and FAQ.
 
-## 🌟 Key Features
+## SBF Consultancy (Pvt.) Ltd. Attribution
+This is a project of **SBF Consultancy (Pvt.) Ltd.**
+- **Website**: [https://sbf-consultancy.net](https://sbf-consultancy.net)
+- **Executive Dossier**: [https://saad.sbf-consultancy.net](https://saad.sbf-consultancy.net)
+- **Sovereign Code Forge**: [https://git-pub.space](https://git-pub.space)
+- **LinkedIn**: [https://linkedin.com/in/saad-bin-farrukh/](https://linkedin.com/in/saad-bin-farrukh/)
+- **GitHub**: [https://github.com/saad-bin-farrukh](https://github.com/saad-bin-farrukh)
+- **X / Twitter**: [https://x.com/sbf_consultancy](https://x.com/sbf_consultancy)
+- **Contact**: [saad@sbf-consultancy.net](mailto:saad@sbf-consultancy.net)
 
-- 🔒 **End-to-End Cryptographic Encryption (E2EE)**: Messages and media are encrypted peer-to-peer and at rest, preventing unauthorized eavesdropping or commercial data tracking.
-- 🤖 **Ethical AI Assistant**: Fine-tuned Gemini 2.0 AI to compose respectful Islamic greetings, formal business communications, and English-to-Urdu translations.
-- 📞 **Crystal-Clear WebRTC Calling**: Low-latency voice and video calls supported by dedicated Node.js/Socket.io signaling.
-- 🎙️ **Lightweight Base64 Voice Notes**: Instant, cross-platform voice memos playable in any modern browser without heavy media overhead.
-- 🕌 **Mosque & Madrasa Organization**: Tailored group management, announcement broadcasts, prayer schedules, and halaqah study circles.
-- 💾 **Automated Cloud Resilience**: Daily 1 AM automated snapshots to secure Firebase Cloud Storage.
-- 📱 **PWA & Mobile Ready**: Full web application with Capacitor Android and iOS native build configurations.
-
----
-
-## 🏛️ SBF Consultancy Project Attribution
-
-Ummah Sync is an official project of **SBF Consultancy**, an enterprise engineering consultancy founded and led by **Saad Bin Farrukh**.
-
-- **Agency Website**: [https://sbf-consultancy.net](https://sbf-consultancy.net)
-- **Founder Profile**: [Saad Bin Farrukh on LinkedIn](https://linkedin.com/in/saad-bin-farrukh/)
-- **GitHub**: [saad-bin-farrukh](https://github.com/saad-bin-farrukh)
-- **Consultation & White-Label Inquiries**: [saad@sbf-consultancy.net](mailto:saad@sbf-consultancy.net)
-
----
-
-## 🚀 SEO, GEO & AEO Architecture
-
-Ummah Sync is built in strict adherence with tech giants' (Google, Microsoft Bing, OpenAI, Perplexity, Anthropic, Apple) latest **Search Engine Optimization (SEO)**, **Generative Engine Optimization (GEO)**, and **Answer Engine Optimization (AEO)** standards:
-
-1. **Rich JSON-LD Structured Data (`schema.org`)**:
-   - `Organization`: Direct attribution to SBF Consultancy (founder, website, contact).
-   - `SoftwareApplication`: Verified category, platform capabilities, and zero-data-harvesting ethics.
-   - `WebSite`: Canonical hierarchy with localized indexing.
-   - `FAQPage`: Fact-dense, authoritative question-and-answer markup for voice search and AI search overviews.
-2. **Generative Engine Optimization (GEO)**:
-   - `public/llms.txt`: Standardized semantic markdown file for AI crawlers (GPTBot, ClaudeBot, PerplexityBot).
-   - Direct-answer question architecture on `/sitemap` and landing pages for conversational AI synthesis.
-3. **Robots Directives & Crawlers**:
-   - Custom `public/robots.txt` granting explicit access to next-generation AI and web crawlers.
-4. **500 Top Frequent Keywords Taxonomy**:
-   - Comprehensive directory of 500 categorized, high-intent keywords indexed in `src/data/keywords.js` and displayed on the interactive [Sitemap & Keywords Page](https://ummah-sync.vercel.app/sitemap).
-
-### 500 Keyword Clusters
-- **Cluster 1**: Core Islamic & Muslim Communal Messaging (50 keywords)
-- **Cluster 2**: Shariah-Compliant Tech & Digital Ethics (50 keywords)
-- **Cluster 3**: Privacy, Security & End-to-End Encryption (E2EE) (50 keywords)
-- **Cluster 4**: Halal Community Communication & Networking (50 keywords)
-- **Cluster 5**: Mosque, Masjid & Islamic Center Operations (50 keywords)
-- **Cluster 6**: Islamic Education, Madrasa & Quran Halaqah Study (50 keywords)
-- **Cluster 7**: Muslim Family, Youth & Community Connections (50 keywords)
-- **Cluster 8**: Islamic AI, Halal Assistant & Language Models (50 keywords)
-- **Cluster 9**: Muslim Enterprise, Workplace & Charity Collaboration (50 keywords)
-- **Cluster 10**: Audio/Video Calling, WebRTC & Global Ummah Connectivity (50 keywords)
-
----
-
-## 📂 Navigation & Sitemaps
-
-- **Homepage**: [`/`](https://ummah-sync.vercel.app/)
-- **Features Overview**: [`/features`](https://ummah-sync.vercel.app/features)
-- **Technology Stack**: [`/tech`](https://ummah-sync.vercel.app/tech)
-- **Contact & Consultations**: [`/contact`](https://ummah-sync.vercel.app/contact)
-- **Interactive Sitemap & 500 Keywords**: [`/sitemap`](https://ummah-sync.vercel.app/sitemap)
-- **XML Sitemap**: [`/sitemap.xml`](https://ummah-sync.vercel.app/sitemap.xml)
-- **LLMs.txt**: [`/llms.txt`](https://ummah-sync.vercel.app/llms.txt)
-- **Web Messaging App**: [`/app`](https://ummah-sync.vercel.app/app)
-
----
-
-## 🛠️ Tech Stack
-
-- **Frontend**: React 19, Vite 7, React Router 7, Lucide Icons, Emoji Picker React
-- **Backend & Signaling**: Node.js, Express, Socket.io
-- **Cloud & Realtime DB**: Google Firebase Auth, Firestore, Cloud Storage
-- **Mobile Target**: Capacitor 8 (Android & iOS)
-- **Hosting & CDN**: Vercel & Render
-
----
-
-## 💻 Local Development Setup
-
+## Development & Testing
 ```bash
-# Clone the repository
-git clone https://github.com/saado1o/ummah-sync.git
-cd ummah-sync
-
-# Install dependencies
 npm install
-
-# Run the local development server (HTTPS enabled via mkcert)
-npm run dev
-
-# Build for production
-npm run build
+npm run dev           # Start Vite dev server
+npm run test:e2e      # Run full Playwright E2E test suite (Desktop + Mobile)
+cargo test --manifest-path crates/Cargo.toml  # Run Rust workspace tests
+npm run build         # Production build
 ```
 
----
-
-## 📄 License & Attribution
-
-Copyright © 2026 **Ummah Sync**. A Project of **[SBF Consultancy](https://sbf-consultancy.net)**. All rights reserved.
+Copyright © 2026 **Ummah Sync** — A Project of **SBF Consultancy (Pvt.) Ltd.** All rights reserved.

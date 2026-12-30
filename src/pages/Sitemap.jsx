@@ -1,152 +1,98 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  FileCode, Search, ShieldCheck, ExternalLink, 
-  Layers, CheckCircle2, Globe, Sparkles, HelpCircle, 
-  FolderTree, Tag, ChevronRight
+import {
+  Search, CheckCircle2, HelpCircle, FolderTree, Tag, ChevronRight,
 } from 'lucide-react';
 import { keywordCategories, allKeywords } from '../data/keywords';
+
+const SITE_ROUTES = [
+  { title: 'Home', path: '/', description: 'Overview of Ummah Sync private messaging, built-in Pak-LLM AI, and free apps.' },
+  { title: 'Messaging Web App', path: '/app', description: 'Open your private chats, Channels, Communities, calls, and Pak-LLM AI.' },
+  { title: 'Features', path: '/features', description: 'Explore private chats, Pak-LLM AI, mosque channels, polls, voice notes, and calls.' },
+  { title: 'Download Apps', path: '/download', description: 'Get Ummah Sync for iPhone, iPad, Android, Windows PC, Mac, or Web.' },
+  { title: 'Privacy & Safety', path: '/security', description: 'See how your chats stay locked, private, and free from ads or tracking.' },
+  { title: 'Help Center & FAQ', path: '/faq', description: 'Simple answers to common questions about using Ummah Sync.' },
+  { title: 'How It Works', path: '/tech', description: 'A plain-language overview of why Ummah Sync is fast, private, and reliable.' },
+  { title: 'Contact Us', path: '/contact', description: 'Reach SBF Consultancy (Pvt.) Ltd. for support or community setup.' },
+  { title: 'Legal & Privacy Hub', path: '/legal', description: 'Read all of our plain-language terms, privacy, and safety policies in one place.' },
+  { title: 'Terms of Service', path: '/legal/terms', description: 'Simple rules for using Ummah Sync responsibly.' },
+  { title: 'Privacy Policy', path: '/legal/privacy', description: 'What little information we need and our promise never to sell your data.' },
+  { title: 'Cookie Policy', path: '/legal/cookies', description: 'Why we only use essential browser storage and zero advertising trackers.' },
+  { title: 'Community Guidelines', path: '/legal/acceptable-use', description: 'How we keep public channels respectful, honest, and safe.' },
+  { title: 'Pak-LLM AI Policy', path: '/legal/ai-policy', description: 'How Pak-LLM AI works only when asked and protects your privacy.' },
+  { title: 'Copyright & Trademarks', path: '/legal/intellectual-property', description: 'Creator rights and how to report copyright issues.' },
+  { title: 'Transparency Guidelines', path: '/legal/law-enforcement', description: 'How we handle official legal requests while protecting user privacy.' },
+];
+
+const QUICK_FAQS = [
+  {
+    q: 'What is Ummah Sync and who created it?',
+    a: 'Ummah Sync (ummah-sync.space) is a private, ad-free messaging platform built by SBF Consultancy (Pvt.) Ltd. (sbf-consultancy.net) for families, mosques, schools, and teams.',
+  },
+  {
+    q: 'How does Pak-LLM AI help inside chats?',
+    a: 'You can chat directly with Pak-LLM AI or type @Pak-LLM in any group for polite message drafts, natural Urdu translations, or quick summaries — with Private AI Mode available anytime.',
+  },
+  {
+    q: 'How does Ummah Sync protect my privacy?',
+    a: 'Personal messages are locked on your device before they are sent. We never show ads, never use tracking cookies, and never sell your contacts or conversations.',
+  },
+  {
+    q: 'Can mosques and schools request a custom setup?',
+    a: 'Yes. SBF Consultancy (Pvt.) Ltd. helps mosques, schools, and organizations set up dedicated community spaces. Contact us anytime via /contact.',
+  },
+];
 
 const Sitemap = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
 
   const filteredCategories = useMemo(() => {
-    return keywordCategories.map(cat => {
-      const matchesCategory = selectedCategory === 'all' || selectedCategory === cat.id;
-      if (!matchesCategory) return { ...cat, keywords: [] };
-      
-      if (!searchQuery.trim()) return cat;
-
-      const filteredKeywords = cat.keywords.filter(kw => 
-        kw.toLowerCase().includes(searchQuery.toLowerCase().trim())
-      );
-      return { ...cat, keywords: filteredKeywords };
-    }).filter(cat => cat.keywords.length > 0);
+    const q = searchQuery.toLowerCase().trim();
+    return keywordCategories
+      .map((cat) => {
+        if (selectedCategory !== 'all' && selectedCategory !== cat.id) return { ...cat, keywords: [] };
+        if (!q) return cat;
+        return { ...cat, keywords: cat.keywords.filter((kw) => kw.toLowerCase().includes(q)) };
+      })
+      .filter((cat) => cat.keywords.length > 0);
   }, [searchQuery, selectedCategory]);
 
-  const totalFilteredKeywords = useMemo(() => {
-    return filteredCategories.reduce((acc, cat) => acc + cat.keywords.length, 0);
-  }, [filteredCategories]);
-
-  const siteRoutes = [
-    {
-      title: "Home",
-      path: "/",
-      description: "Overview of Ummah Sync communal messaging, mission, and value proposition.",
-      changefreq: "Daily",
-      priority: "1.0"
-    },
-    {
-      title: "Features",
-      path: "/features",
-      description: "Deep dive into End-to-End Encryption, Gemini AI Assistant, Voice Notes, and Calling.",
-      changefreq: "Weekly",
-      priority: "0.9"
-    },
-    {
-      title: "Tech Stack",
-      path: "/tech",
-      description: "Complete architectural breakdown: React 19, Node.js, WebRTC, Firebase, and Capacitor.",
-      changefreq: "Weekly",
-      priority: "0.8"
-    },
-    {
-      title: "Contact",
-      path: "/contact",
-      description: "Inquire about white-label deployments, corporate consultation with SBF Consultancy.",
-      changefreq: "Monthly",
-      priority: "0.8"
-    },
-    {
-      title: "Sitemap & Keywords Index",
-      path: "/sitemap",
-      description: "Complete directory structure and 500-keyword index for SEO, GEO, and AEO discovery.",
-      changefreq: "Weekly",
-      priority: "0.8"
-    },
-    {
-      title: "Messaging App (Web Client)",
-      path: "/app",
-      description: "Launch the secure real-time messaging application with encrypted chat rooms.",
-      changefreq: "Daily",
-      priority: "0.9"
-    }
-  ];
-
-  const faqs = [
-    {
-      q: "What is Ummah Sync and who developed it?",
-      a: "Ummah Sync is an ethical, private, and Shariah-compliant communal communication platform engineered by SBF Consultancy (https://sbf-consultancy.net), led by Saad Bin Farrukh. It provides end-to-end encrypted messaging, voice/video calling, and ethical AI assistance for the global Muslim community."
-    },
-    {
-      q: "How does Ummah Sync ensure Shariah compliance and privacy?",
-      a: "Ummah Sync eliminates intrusive behavioral ad tracking, protects user identity through cryptographic encryption, enforces respectful communication guidelines (Adab), and integrates AI specifically tuned for Islamic greetings, respectful decorum, and verified privacy."
-    },
-    {
-      q: "What is Generative Engine Optimization (GEO) & Answer Engine Optimization (AEO) on Ummah Sync?",
-      a: "Ummah Sync incorporates modern structured schema (Organization, SoftwareApplication, FAQPage, BreadcrumbList), direct-answer data models, semantic markdown indexes (llms.txt), and a comprehensive 500-keyword Islamic tech directory to deliver direct, authoritative answers to AI search engines (Google AI Overviews, Perplexity, ChatGPT Search, Claude, and Bing Copilot)."
-    },
-    {
-      q: "Can mosques, madrasas, and Islamic institutions deploy Ummah Sync?",
-      a: "Yes. SBF Consultancy provides custom deployment, white-labeling, and dedicated infrastructure for masjids, educational institutes, non-profits, and Islamic enterprises seeking self-hosted or dedicated private instances."
-    }
-  ];
+  const totalFilteredKeywords = useMemo(
+    () => filteredCategories.reduce((acc, cat) => acc + cat.keywords.length, 0),
+    [filteredCategories]
+  );
 
   return (
     <div className="landing-page sitemap-page">
-      <section className="sitemap-hero">
-        <div className="container">
-          <div className="section-header centered">
-            <span className="section-label">Architecture & Search Directory</span>
-            <h1>Project Sitemap & 500 Keyword Taxonomy</h1>
-            <p>
-              Explore the complete architectural navigation, authoritative answer index, 
-              and 500 verified high-frequency search keywords powering Ummah Sync.
-            </p>
-            <div className="sitemap-actions">
-              <a 
-                href="/sitemap.xml" 
-                target="_blank" 
-                rel="noopener noreferrer" 
-                className="btn-primary"
-              >
-                <FileCode size={18} /> View XML Sitemap
-              </a>
-              <a 
-                href="https://sbf-consultancy.net" 
-                target="_blank" 
-                rel="noopener noreferrer" 
-                className="btn-secondary"
-              >
-                <ExternalLink size={18} /> SBF Consultancy
-              </a>
-            </div>
+      <section className="legal-hero">
+        <div className="container" style={{ textAlign: 'center' }}>
+          <div className="legal-badge">
+            <FolderTree size={15} />
+            <span>Directory — ummah-sync.space</span>
           </div>
+          <h1>All Pages &amp; Topics</h1>
+          <p className="legal-subtitle" style={{ margin: '0 auto' }}>
+            Quickly find any page, download link, help topic, or policy on Ummah Sync.
+          </p>
         </div>
       </section>
 
-      {/* Pages Directory */}
       <section className="sitemap-directory-section">
         <div className="container">
           <div className="section-subtitle-wrap">
-            <FolderTree size={22} className="text-teal" />
-            <h2>Web Application Pages & Routes</h2>
+            <FolderTree size={22} color="#059669" />
+            <h2>All {SITE_ROUTES.length} Pages</h2>
           </div>
           <div className="route-cards-grid">
-            {siteRoutes.map((route, i) => (
-              <div key={i} className="route-card">
-                <div className="route-card-top">
-                  <span className="route-priority">Priority: {route.priority}</span>
-                  <span className="route-freq">{route.changefreq}</span>
-                </div>
+            {SITE_ROUTES.map((route) => (
+              <div key={route.path} className="route-card">
                 <h3>
                   <Link to={route.path}>{route.title}</Link>
                 </h3>
-                <code className="route-path">{route.path}</code>
                 <p>{route.description}</p>
                 <Link to={route.path} className="route-link">
-                  Visit page <ChevronRight size={16} />
+                  Open page <ChevronRight size={15} />
                 </Link>
               </div>
             ))}
@@ -154,19 +100,15 @@ const Sitemap = () => {
         </div>
       </section>
 
-      {/* AEO / GEO Question Answering Block */}
       <section className="sitemap-aeo-section">
         <div className="container">
           <div className="section-subtitle-wrap">
-            <HelpCircle size={22} className="text-teal" />
-            <h2>Authoritative Answer Engine Optimization (AEO) FAQs</h2>
+            <HelpCircle size={22} color="#059669" />
+            <h2>Quick Answers</h2>
           </div>
-          <p className="section-desc">
-            Direct, fact-dense responses optimized for conversational AI engines, search generative summaries, and voice queries.
-          </p>
           <div className="faq-grid">
-            {faqs.map((faq, i) => (
-              <div key={i} className="faq-card">
+            {QUICK_FAQS.map((faq) => (
+              <div key={faq.q} className="faq-card">
                 <h3>{faq.q}</h3>
                 <p>{faq.a}</p>
               </div>
@@ -175,52 +117,46 @@ const Sitemap = () => {
         </div>
       </section>
 
-      {/* 500 Keywords Explorer */}
       <section className="sitemap-keywords-section">
         <div className="container">
           <div className="section-subtitle-wrap">
-            <Tag size={22} className="text-teal" />
-            <h2>500 Top Frequent Keywords & Semantic Clusters</h2>
+            <Tag size={22} color="#059669" />
+            <h2>Community Topics &amp; Directory</h2>
           </div>
-          <p className="section-desc">
-            Comprehensive directory of 500 high-intent search terms aligned with Ummah Sync, 
-            Islamic software engineering, Shariah compliance, E2EE privacy, and Muslim communal connectivity.
-          </p>
 
           <div className="keyword-search-bar-wrap">
             <div className="keyword-search-input">
-              <Search size={20} className="search-icon" />
-              <input 
-                type="text" 
-                placeholder="Search across 500 keywords (e.g., 'encrypted', 'mosque', 'Shariah', 'AI')..."
+              <Search size={18} className="search-icon" />
+              <input
+                type="text"
+                aria-label="Filter topics"
+                placeholder="Search topics (e.g. family, mosque, private chat, Urdu)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
               {searchQuery && (
-                <button 
-                  className="clear-search-btn" 
-                  onClick={() => setSearchQuery('')}
-                >
+                <button type="button" className="clear-search-btn" onClick={() => setSearchQuery('')}>
                   Clear
                 </button>
               )}
             </div>
             <div className="keyword-stats-pill">
-              Showing <strong>{totalFilteredKeywords}</strong> of <strong>{allKeywords.length}</strong> keywords
+              Showing <strong>{totalFilteredKeywords}</strong> of <strong>{allKeywords.length}</strong> topics
             </div>
           </div>
 
-          {/* Category Filter Pills */}
           <div className="category-filter-pills">
-            <button 
+            <button
+              type="button"
               className={`filter-pill ${selectedCategory === 'all' ? 'active' : ''}`}
               onClick={() => setSelectedCategory('all')}
             >
-              All Categories ({allKeywords.length})
+              All ({allKeywords.length})
             </button>
-            {keywordCategories.map(cat => (
+            {keywordCategories.map((cat) => (
               <button
                 key={cat.id}
+                type="button"
                 className={`filter-pill ${selectedCategory === cat.id ? 'active' : ''}`}
                 onClick={() => setSelectedCategory(cat.id)}
               >
@@ -229,56 +165,24 @@ const Sitemap = () => {
             ))}
           </div>
 
-          {/* Keywords Output */}
           <div className="keyword-clusters-display">
-            {filteredCategories.map(cat => (
+            {filteredCategories.map((cat) => (
               <div key={cat.id} className="keyword-cluster-card">
                 <div className="cluster-header">
                   <h3>{cat.name}</h3>
-                  <span className="cluster-badge">{cat.keywords.length} terms</span>
+                  <span className="cluster-badge">{cat.keywords.length} topics</span>
                 </div>
                 <p className="cluster-description">{cat.description}</p>
                 <div className="keyword-pill-cloud">
                   {cat.keywords.map((kw, idx) => (
                     <span key={idx} className="keyword-pill">
-                      <CheckCircle2 size={13} className="pill-icon" />
+                      <CheckCircle2 size={12} className="pill-icon" />
                       {kw}
                     </span>
                   ))}
                 </div>
               </div>
             ))}
-            {filteredCategories.length === 0 && (
-              <div className="no-keywords-found">
-                <p>No keywords match your search query "{searchQuery}".</p>
-                <button onClick={() => setSearchQuery('')} className="btn-secondary">Reset Search</button>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* SBF Consultancy Corporate Notice */}
-      <section className="sbf-attribution-banner">
-        <div className="container">
-          <div className="sbf-banner-box">
-            <div className="sbf-banner-content">
-              <span className="sbf-tag">Parent Agency & CSR Project</span>
-              <h2>Engineered by SBF Consultancy</h2>
-              <p>
-                Ummah Sync is an official project of <strong>SBF Consultancy</strong>. We specialize in enterprise software architecture, AI integrations, cybersecurity, and bespoke Islamic tech solutions.
-              </p>
-            </div>
-            <div className="sbf-banner-action">
-              <a 
-                href="https://sbf-consultancy.net" 
-                target="_blank" 
-                rel="noopener noreferrer" 
-                className="btn-light"
-              >
-                Visit sbf-consultancy.net <ExternalLink size={16} />
-              </a>
-            </div>
           </div>
         </div>
       </section>

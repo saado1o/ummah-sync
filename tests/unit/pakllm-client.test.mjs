@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPakLlmClient, PakLlmError } from '../../src/lib/pakllm/client.ts';
+import {
+  verifyPakLlmSignature,
+  computePakLlmSignature,
+  dispatchPakLlmWebhookEvent,
+  clearWebhookIdempotencyCache,
+} from '../../src/lib/pakllm/webhook.ts';
+
+test('PakLlmClient sends Bearer auth, JSON content-type, and Origin: https://ummah-sync.space', async () => {
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    calls.push({ url, init });
+    return new Response(
+      JSON.stringify({
+        object: 'list',
+        data: [
+          { id: 'pak-llm-v1-genesis' },
+          { id: 'pak-llm-v2-azaadi' },
+          { id: 'pak-llm-v3-ummah' },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const client = createPakLlmClient({
+    baseUrl: 'https://pak-llm.com',
+    apiKey: 'pak_live_test_key_123',
+    fetchImpl: mockFetch,
+  });
+
+  const models = await client.listModels();
+  assert.equal(models.data.length, 3);
+  assert.equal(calls[0].url, 'https://pak-llm.com/api/v1/models');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer pak_live_test_key_123');
+  assert.equal(calls[0].init.headers.Origin, 'https://ummah-sync.space');
+});
+
+test('PakLlmClient retries with exponential backoff on 429 and 503', async () => {
+  let attempts = 0;
+  const mockFetch = async () => {
+    attempts++;
+    if (attempts === 1) return new Response('rate limited', { status: 429 });
+    if (attempts === 2) return new Response('unavailable', { status: 503 });
+    return new Response(
+      JSON.stringify({ model: 'pak-llm-v3-ummah', choices: [{ index: 0, message: { role: 'assistant', content: 'Wa alaykum as-salam' } }] }),
+      { status: 200 }
+    );
+  };
+
+  const client = createPakLlmClient({
+    apiKey: 'pak_live_retry',
+    baseRetryDelayMs: 10,
+    maxRetries: 3,
+    fetchImpl: mockFetch,
+  });
+
+  const res = await client.chatCompletions({
+    model: 'pak-llm-v3-ummah',
+    messages: [{ role: 'user', content: 'Salam' }],
+  });
+  assert.equal(attempts, 3);
+  assert.equal(res.choices[0].message.content, 'Wa alaykum as-salam');
+});
+
+test('PakLlmClient wraps Voice, Video, Super Search, RAG, and Enterprise Agents endpoints', async () => {
+  const seenPaths = [];
+  const mockFetch = async (url) => {
+    seenPaths.push(new URL(url).pathname + new URL(url).search);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  const client = createPakLlmClient({ apiKey: 'pak_live_all', fetchImpl: mockFetch });
+  await client.transcribeVoice({ audioBase64: 'AAA=' });
+  await client.synthesizeVoice({ text: 'Salam', language: 'ur' });
+  await client.voiceTurn({ text: 'Salam' });
+  await client.videoChat({ prompt: 'Hello' });
+  await client.searchQuery({ query: 'Pakistan AI', vertical: 'pakistan', region: 'PK' });
+  await client.searchSuggest('ummah');
+  await client.searchPaa('What is Pak-LLM?');
+  await client.ragQuery({ query: 'Zakat rules', topK: 4, includeSearchKnowledge: true });
+  await client.callCenterTurn({ sessionId: 's1', transcript: 'Help' });
+  await client.kycSession({ userId: 'u1' });
+  await client.interviewSession({ candidateName: 'Ali', roleTitle: 'Rust Engineer' });
+
+  assert.deepEqual(seenPaths, [
+    '/api/v1/voice/transcribe',
+    '/api/v1/voice/synthesize',
+    '/api/v1/voice/turn',
+    '/api/v1/video-chat',
+    '/api/search/query',
+    '/api/search/suggest?q=ummah',
+    '/api/search/paa',
+    '/api/rag/query',
+    '/api/v1/call-center/turn',
+    '/api/v1/kyc/session',
+    '/api/v1/interview/session',
+  ]);
+});
+
+test('PakLlmClient throws PakLlmError on 401 without retrying', async () => {
+  let attempts = 0;
+  const mockFetch = async () => {
+    attempts++;
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  };
+  const client = createPakLlmClient({ apiKey: 'bad_key', fetchImpl: mockFetch });
+  await assert.rejects(() => client.listModels(), (err) => err instanceof PakLlmError && err.status === 401);
+  assert.equal(attempts, 1);
+});
+
+test('HMAC-SHA256 webhook verification accepts valid signatures, rejects tampered/missing, and handles idempotency', async () => {
+  clearWebhookIdempotencyCache();
+  const secret = 'whsec_test_secret_ummah_sync';
+  const rawBody = JSON.stringify({ id: 'evt_001', type: 'chat.completed', data: { model: 'pak-llm-v3-ummah' } });
+  const sigWithPrefix = computePakLlmSignature(rawBody, secret);
+  const sigRawHex = sigWithPrefix.replace(/^sha256=/, '');
+
+  assert.equal(verifyPakLlmSignature(rawBody, sigWithPrefix, secret), true);
+  assert.equal(verifyPakLlmSignature(rawBody, sigRawHex, secret), true);
+  assert.equal(verifyPakLlmSignature(rawBody, undefined, secret), false);
+  assert.equal(verifyPakLlmSignature(rawBody, 'sha256=deadbeef', secret), false);
+  assert.equal(verifyPakLlmSignature(rawBody + ' ', sigWithPrefix, secret), false);
+
+  const parsed = JSON.parse(rawBody);
+  const first = await dispatchPakLlmWebhookEvent(parsed, rawBody);
+  assert.equal(first.received, true);
+  assert.equal(first.duplicate, false);
+  assert.equal(first.handled, true);
+
+  const second = await dispatchPakLlmWebhookEvent(parsed, rawBody);
+  assert.equal(second.received, true);
+  assert.equal(second.duplicate, true);
+});

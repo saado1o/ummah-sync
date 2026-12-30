@@ -1,5 +1,16 @@
 {
-  "appId": "v3.ummahsync.app",
-  "appName": "UmmahSync",
-  "webDir": "dist"
+  "appId": "space.ummahsync.app",
+  "appName": "Ummah Sync",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https",
+    "hostname": "ummah-sync.space"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "backgroundColor": "#075E54"
+    }
+  }
 }

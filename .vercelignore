@@ -1,0 +1,10 @@
+node_modules
+crates/target
+src-tauri/target
+android
+ios
+backend
+test-results
+playwright-report
+ummah-sync-frontend.zip
+.git

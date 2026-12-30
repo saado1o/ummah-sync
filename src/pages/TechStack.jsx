@@ -1,73 +1,79 @@
 import React from 'react';
-import { 
-  Code2, Cpu, Database, Globe, 
-  Layers, Lock, Smartphone, Zap, 
-  Terminal, Server, Layout, Sparkles
+import { Link } from 'react-router-dom';
+import {
+  Zap, Lock, Smartphone, Sparkles, ShieldCheck, Globe, ArrowRight,
 } from 'lucide-react';
 
 const TechStack = () => {
-  const stack = [
+  const pillars = [
     {
-      category: "Frontend Core",
-      icon: <Layout className="tech-cat-icon" />,
-      techs: [
-        { name: "React 19", logo: "https://upload.wikimedia.org/wikipedia/commons/a/a7/React-icon.svg" },
-        { name: "Vite 7", logo: "https://vitejs.dev/logo.svg" },
-        { name: "Lucide React", logo: "https://lucide.dev/logo.svg" }
-      ]
+      category: 'Fast & Responsive Everyday Use',
+      icon: <Zap className="tech-cat-icon" />,
+      points: [
+        'Instant message delivery across weak or busy connections',
+        'Smooth voice notes with 1x, 1.5x, and 2x playback speed',
+        'Quick search across English, Urdu, and Arabic chats',
+      ],
     },
     {
-      category: "Backend & Infrastructure",
-      icon: <Server className="tech-cat-icon" />,
-      techs: [
-        { name: "Node.js", logo: "https://nodejs.org/static/images/logo.svg" },
-        { name: "Express 5", logo: "https://expressjs.com/images/favicon.png" },
-        { name: "Socket.io", logo: "https://socket.io/images/logo.svg" }
-      ]
+      category: 'Private by Design',
+      icon: <Lock className="tech-cat-icon" />,
+      points: [
+        'Messages are locked on your device before they are sent',
+        'Optional 60-digit security number check for any chat',
+        'Disappearing message timers and 6-digit PIN lock',
+      ],
     },
     {
-      category: "Database & Auth",
-      icon: <Database className="tech-cat-icon" />,
-      techs: [
-        { name: "Firebase Auth", logo: "https://www.gstatic.com/devrel-devsite/prod/v773723579528/firebase/images/favicon.png" },
-        { name: "Firestore", logo: "https://www.gstatic.com/devrel-devsite/prod/v773723579528/firebase/images/favicon.png" },
-        { name: "Cloud Storage", logo: "https://www.gstatic.com/devrel-devsite/prod/v773723579528/firebase/images/favicon.png" }
-      ]
+      category: 'Helpful Pak-LLM AI',
+      icon: <Sparkles className="tech-cat-icon" />,
+      points: [
+        'Only responds when you ask directly or tag @Pak-LLM',
+        'Natural support for English, Urdu, Arabic & regional languages',
+        'Private AI Mode available so sensitive questions are never saved',
+      ],
     },
     {
-      category: "Advanced Features",
-      icon: <Cpu className="tech-cat-icon" />,
-      techs: [
-        { name: "Gemini 2.0 AI", logo: "https://www.gstatic.com/lamda/images/gemini_sparkle_v002_d4735304ff6292a690345.svg" },
-        { name: "WebRTC", logo: "https://webrtc.org/assets/images/webrtc-logo-vert-retro-255x305.png" },
-        { name: "Web Audio API", logo: "https://developer.mozilla.org/favicon-48x48.bc339281e02efcf363b9f.png" }
-      ]
-    }
+      category: 'Built for Every Device',
+      icon: <Smartphone className="tech-cat-icon" />,
+      points: [
+        'Dedicated apps for iPhone, iPad, Android, Windows PC, and Mac',
+        'Instant web access in any modern browser — no setup required',
+        'Clean layout tailored for every screen size',
+      ],
+    },
   ];
 
   return (
     <div className="landing-page">
-      <section className="tech-hero">
-        <div className="container">
-          <div className="section-header centered">
-            <span className="section-label">Our Stack</span>
-            <h1>Built with Modern <br /> Enterprise Technology</h1>
-            <p>Our architecture is optimized for speed, reliability, and security across all platforms.</p>
+      <section className="legal-hero">
+        <div className="container" style={{ textAlign: 'center' }}>
+          <div className="legal-badge">
+            <ShieldCheck size={15} />
+            <span>Simple, Reliable &amp; Private — SBF Consultancy (Pvt.) Ltd.</span>
           </div>
+          <h1>How Ummah Sync Works</h1>
+          <p className="legal-subtitle" style={{ margin: '0 auto' }}>
+            We handle the complex work behind the scenes so messaging your family, mosque, or team
+            always feels effortless, fast, and private.
+          </p>
+        </div>
+      </section>
 
+      <section className="tech-hero" style={{ paddingTop: '3rem' }}>
+        <div className="container">
           <div className="tech-grid">
-            {stack.map((group, i) => (
-              <div key={i} className="tech-card">
+            {pillars.map((group) => (
+              <div key={group.category} className="tech-card">
                 <div className="tech-card-header">
                   {group.icon}
                   <h3>{group.category}</h3>
                 </div>
                 <div className="tech-list">
-                  {group.techs.map((t, j) => (
-                    <div key={j} className="tech-item">
-                      {/* Using icons instead of broken logos for now for reliability */}
-                      <Zap size={18} className="tech-bullet" />
-                      <span>{t.name}</span>
+                  {group.points.map((pt) => (
+                    <div key={pt} className="tech-item">
+                      <ShieldCheck size={16} className="tech-bullet" />
+                      <span>{pt}</span>
                     </div>
                   ))}
                 </div>
@@ -82,19 +88,24 @@ const TechStack = () => {
           <div className="architecture-grid">
             <div className="arch-card">
               <Zap className="arch-icon" />
-              <h3>Signaling Server</h3>
-              <p>Custom Node.js/Socket.io signaling for efficient peer-to-peer WebRTC connections.</p>
+              <h3>Built for Speed</h3>
+              <p>Lightweight design keeps your battery healthy and your chats opening without lag on older and newer devices alike.</p>
             </div>
             <div className="arch-card">
               <Lock className="arch-icon" />
-              <h3>Secure Protocol</h3>
-              <p>Full HTTPS & WSS implementation with mkcert for local mobile development.</p>
+              <h3>Protected End to End</h3>
+              <p>Strong modern encryption and strict safety controls protect your account, calls, and shared media automatically.</p>
             </div>
             <div className="arch-card">
-              <Smartphone className="arch-icon" />
-              <h3>Capacitor Ready</h3>
-              <p>Architected for easy native deployment on Android and iOS using Capacitor.</p>
+              <Globe className="arch-icon" />
+              <h3>Ready for Any Community</h3>
+              <p>Whether you are messaging 5 family members or broadcasting to thousands in a mosque channel, Ummah Sync scales smoothly.</p>
             </div>
+          </div>
+          <div style={{ textAlign: 'center', marginTop: '2.5rem' }}>
+            <Link to="/app" className="btn-primary">
+              Try Ummah Sync Now <ArrowRight size={16} />
+            </Link>
           </div>
         </div>
       </section>

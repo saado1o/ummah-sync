@@ -1,0 +1,16 @@
+[package]
+name = "ummah-sync-wasm"
+version = "1.0.0"
+edition = "2021"
+description = "Rust WebAssembly E2EE Crypto, Arabic/Urdu Search Normalization, and Compression Engine for Ummah Sync — SBF Consultancy (Pvt.) Ltd."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+aes-gcm = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+flate2 = "1.0"
+getrandom = { version = "0.2", features = ["js"] }

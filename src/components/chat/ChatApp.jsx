@@ -1,0 +1,1893 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  Search, MoreVertical, Paperclip, Smile, Send, MessageSquare,
+  Phone, Video, ShieldCheck, Sparkles, LogOut, Mic, Square,
+  PhoneOff, MicOff, VideoOff, Settings, FileText, X, ChevronLeft,
+  Circle, Plus, CheckCheck, Volume2, Lock, KeyRound, EyeOff,
+  Pin, Star, BarChart3, Reply, Edit3, Trash2, MonitorUp, Radio, Users, Sun, Moon,
+  Flag, UserX, UserCheck, LifeBuoy,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import EmojiPicker from 'emoji-picker-react';
+import { io } from 'socket.io-client';
+import { auth, db, storage } from '../../firebase';
+import { signOut, deleteUser } from 'firebase/auth';
+import {
+  collection, query, orderBy, onSnapshot, where, getDocs, writeBatch,
+  addDoc, serverTimestamp, doc, setDoc, getDoc, updateDoc, deleteDoc,
+} from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import {
+  playMessageReceived, playMessageSent,
+  startVoiceRingtone, startVideoRingtone, stopRingtone,
+  playCallConnected, playCallEnded,
+  requestNotificationPermission, showNotification,
+  resumeAudio, registerServiceWorker,
+} from '../../sounds';
+import {
+  PAK_LLM_CHAT_ID,
+  PAK_LLM_MODEL,
+  streamPakLlmChat,
+  requestPakLlmSuggest,
+} from '../../services/pakLlm';
+import {
+  ensureLocalIdentityKey,
+  encryptMessage,
+  decryptMessage,
+  generateSafetyNumber,
+  isRustWasmActive,
+} from '../../services/crypto';
+import { initRustWasm, searchMessagesFast } from '../../services/rustEngine';
+import PermissionsWizard from '../permissions/PermissionsWizard';
+import { hasCompletedPermissionOnboarding } from '../../services/permissions';
+
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://ummah-sync.onrender.com';
+
+const socket = io(BACKEND_URL, {
+  autoConnect: false,
+  secure: true,
+  rejectUnauthorized: false,
+  reconnectionAttempts: 3,
+  transports: ['websocket', 'polling'],
+});
+
+const formatTimestamp = (ts) => {
+  if (!ts) return '';
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  const diffDays = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (diffDays === 0) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (diffDays === 1) return 'Yesterday';
+  return d.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+};
+
+const QUICK_REACTIONS = ['👍', '❤️', '🤲', '🕌'];
+const STATUS_BG_PRESETS = ['#128C7E', '#075E54', '#25D366', '#1565C0', '#6A1B9A', '#D32F2F', '#F57F17', '#1B1B1B'];
+
+const DEFAULT_CHATS = [
+  { id: PAK_LLM_CHAT_ID, name: PAK_LLM_CHAT_ID, type: 'ai', pinned: true, unread: 0 },
+  { id: 'SBF Global Team', name: 'SBF Global Team', type: 'group', pinned: true, unread: 0 },
+  { id: 'Channel: Masjid Announcements', name: 'Channel: Masjid Announcements', type: 'channel', pinned: false, unread: 1 },
+  { id: 'Community: Ummah Study Hub', name: 'Community: Ummah Study Hub', type: 'community', pinned: false, unread: 0 },
+];
+
+export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
+  const rawIdentifier = user.email || user.phoneNumber || user.uid;
+  const myIdentifier = rawIdentifier.endsWith('@ummah-sync.app')
+    ? rawIdentifier.replace('@ummah-sync.app', '')
+    : rawIdentifier;
+
+  const [chats, setChats] = useState(DEFAULT_CHATS);
+  const [activeChatId, setActiveChatId] = useState('SBF Global Team');
+  const [folderFilter, setFolderFilter] = useState('all'); // all | unread | group | channel | community | ai
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [inChatSearch, setInChatSearch] = useState('');
+  const [showInChatSearch, setShowInChatSearch] = useState(false);
+
+  const [profile, setProfile] = useState({
+    name: user.displayName || myIdentifier,
+    about: 'Available • Protected by Rust E2EE',
+    theme: 'light',
+    wallpaper: '',
+    photoURL: '',
+    lastSeenPrivacy: 'everyone',
+    readReceipts: true,
+    twoFaPin: '',
+  });
+
+  // Security & E2EE state
+  const [wasmReady, setWasmReady] = useState(false);
+  const [safetyNumber, setSafetyNumber] = useState('');
+  const [disappearingSecs, setDisappearingSecs] = useState(0); // 0 = off, 5, 60, 86400
+  const [isLockedBy2FA, setIsLockedBy2FA] = useState(false);
+  const [unlockPinInput, setUnlockPinInput] = useState('');
+  const [unlockError, setUnlockError] = useState('');
+
+  // Pak-LLM AI state
+  const [incognitoAI, setIncognitoAI] = useState(false);
+  const [isAILoading, setIsAILoading] = useState(false);
+  const [showMentionPopup, setShowMentionPopup] = useState(false);
+
+  // Messaging state
+  const [messagesByRoom, setMessagesByRoom] = useState({
+    [PAK_LLM_CHAT_ID]: [
+      {
+        id: 'welcome-pak-llm',
+        text: `As-salamu alaykum! I am **Pak-LLM AI** (${PAK_LLM_MODEL}), your sole sovereign AI assistant in Ummah Sync. Ask me anything, translate to Urdu, refine messages with Islamic Adab, or toggle Incognito AI Mode for zero-retention privacy.`,
+        senderId: 'pak-llm-ai',
+        senderEmail: 'Pak-LLM AI',
+        isAi: true,
+        timestamp: Date.now() - 60000,
+      },
+    ],
+    global: [
+      {
+        id: 'welcome-global',
+        text: 'As-salamu alaykum! Welcome to Ummah Sync (ummah-sync.space). Type @Pak-LLM in any chat to summon Pak-LLM AI.',
+        senderId: 'system-welcome',
+        senderEmail: 'SBF Consultancy (Pvt.) Ltd.',
+        timestamp: Date.now() - 120000,
+        reactions: { '🤲': 1 },
+      },
+    ],
+  });
+  const [message, setMessage] = useState('');
+  const [replyingTo, setReplyingTo] = useState(null);
+  const [editingMsg, setEditingMsg] = useState(null);
+  const [pinnedMsgId, setPinnedMsgId] = useState(null);
+  const [starredIds, setStarredIds] = useState({});
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+
+  // Status, Calls, Modals
+  const [sidebarTab, setSidebarTab] = useState('chats');
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [myStatuses, setMyStatuses] = useState([]);
+  const [contactStatuses, setContactStatuses] = useState([]);
+  const [viewingStatus, setViewingStatus] = useState(null);
+  const [showStatusCompose, setShowStatusCompose] = useState(false);
+  const [statusText, setStatusText] = useState('');
+  const [statusBg, setStatusBg] = useState('#128C7E');
+
+  const [callHistory, setCallHistory] = useState([
+    { id: 'c1', peer: 'SBF Global Team', type: 'voice', direction: 'outgoing', duration: '04:12', timestamp: Date.now() - 3600000 },
+  ]);
+  const [activeCall, setActiveCall] = useState(null);
+  const [incomingCallData, setIncomingCallData] = useState(null);
+  const [callStream, setCallStream] = useState(null);
+  const [remoteStream, setRemoteStream] = useState(null);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
+
+  const [showModal, setShowModal] = useState(null); // 'profile' | 'newChat' | 'safety' | 'poll' | 'zakat' | 'consult' | 'report' | 'deleteAccount'
+  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [reportedMsgIds, setReportedMsgIds] = useState({});
+  const [reportTarget, setReportTarget] = useState(null);
+  const [reportReason, setReportReason] = useState('Harassment or abuse');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportFeedback, setReportFeedback] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [showPermissionsWizard, setShowPermissionsWizard] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    if (window.location.search.includes('onboarding=1')) return !hasCompletedPermissionOnboarding();
+    return !isDemo && !hasCompletedPermissionOnboarding();
+  });
+  const [newChatName, setNewChatName] = useState('');
+  const [newChatType, setNewChatType] = useState('direct'); // direct | group | channel | community | secret
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptionsText, setPollOptionsText] = useState('After Fajr\nAfter Maghrib\nAfter Isha');
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [attachment, setAttachment] = useState(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [mediaRecorder, setMediaRecorder] = useState(null);
+
+  const fileInputRef = useRef(null);
+  const profilePicInputRef = useRef(null);
+  const messagesEndRef = useRef(null);
+  const peerRef = useRef(null);
+  const callStreamRef = useRef(null);
+  const remoteAudioRef = useRef(null);
+  const remoteVideoRef = useRef(null);
+  const localVideoRef = useRef(null);
+  const iceCandidateQueue = useRef([]);
+
+  const activeChatObj = chats.find((c) => c.id === activeChatId) || chats[0];
+  const isAiChat = activeChatId === PAK_LLM_CHAT_ID;
+  const currentRoomId = activeChatId === 'SBF Global Team'
+    ? 'global'
+    : activeChatId === PAK_LLM_CHAT_ID
+      ? PAK_LLM_CHAT_ID
+      : activeChatId.startsWith('Group:') || activeChatId.startsWith('Channel:') || activeChatId.startsWith('Community:') || activeChatId.startsWith('Secret:')
+        ? activeChatId
+        : [myIdentifier, activeChatId].sort().join('_');
+
+  const rawMessages = messagesByRoom[currentRoomId] || [];
+
+  // Initialize Rust WASM + local E2EE identity key
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      await ensureLocalIdentityKey(user.uid);
+      const loaded = await initRustWasm();
+      if (mounted) setWasmReady(loaded);
+    })();
+    if (!isDemo) {
+      registerServiceWorker();
+      requestNotificationPermission();
+    }
+    return () => { mounted = false; };
+  }, [user.uid, isDemo]);
+
+  // Compute 60-digit Safety Number for active chat
+  useEffect(() => {
+    let mounted = true;
+    generateSafetyNumber(myIdentifier, activeChatId).then((sn) => {
+      if (mounted) setSafetyNumber(sn);
+    });
+    return () => { mounted = false; };
+  }, [myIdentifier, activeChatId]);
+
+  // Call duration timer
+  useEffect(() => {
+    if (activeCall !== 'voice' && activeCall !== 'video') {
+      setCallSeconds(0);
+      return;
+    }
+    const timer = setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [activeCall]);
+
+  // Disappearing messages cleanup tick
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setMessagesByRoom((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const [room, list] of Object.entries(prev)) {
+          const filtered = list.filter((m) => !m.expiresAt || m.expiresAt > now);
+          if (filtered.length !== list.length) {
+            next[room] = filtered;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Connect Socket.io only for live authenticated sessions
+  useEffect(() => {
+    if (isDemo || import.meta.env.VITE_E2E_MODE === 'true') return;
+    socket.connect();
+    socket.emit('join', myIdentifier);
+
+    socket.on('call-made', (data) => {
+      if (data.to === myIdentifier || data.to === 'global') {
+        setIncomingCallData(data);
+        setActiveCall((prev) => prev || 'incoming');
+        resumeAudio();
+        if (data.type === 'video') startVideoRingtone();
+        else startVoiceRingtone();
+        showNotification(`Incoming ${data.type === 'video' ? 'Video' : 'Voice'} Call`, `From: ${data.from}`);
+      }
+    });
+
+    socket.on('call-answered', async (data) => {
+      if (data.to === myIdentifier) {
+        stopRingtone();
+        playCallConnected();
+        if (peerRef.current && data.answer) {
+          await peerRef.current.setRemoteDescription(new RTCSessionDescription(data.answer));
+          while (iceCandidateQueue.current.length) {
+            const c = iceCandidateQueue.current.shift();
+            await peerRef.current.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+          }
+        }
+      }
+    });
+
+    socket.on('ice-candidate', async (data) => {
+      if (data.from !== myIdentifier && data.candidate) {
+        if (!peerRef.current?.remoteDescription) iceCandidateQueue.current.push(data.candidate);
+        else await peerRef.current.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
+      }
+    });
+
+    socket.on('call-ended', () => endCall(false));
+
+    return () => {
+      socket.off('call-made');
+      socket.off('call-answered');
+      socket.off('ice-candidate');
+      socket.off('call-ended');
+      socket.disconnect();
+    };
+  }, [myIdentifier, isDemo]);
+
+  // Firestore real-time sync (skipped in local sandbox/E2E demo mode)
+  useEffect(() => {
+    if (isDemo) return;
+    const userDocRef = doc(db, 'users', user.uid);
+    getDoc(userDocRef).then((snap) => {
+      if (snap.exists() && snap.data().profile) {
+        const p = { ...profile, ...snap.data().profile, blockedUsers: undefined };
+        setProfile(p);
+        document.documentElement.setAttribute('data-theme', p.theme || 'light');
+      }
+      if (snap.exists() && Array.isArray(snap.data().blockedUsers)) {
+        setBlockedUsers(snap.data().blockedUsers);
+      }
+    }).catch(() => {});
+
+    const q = query(collection(db, 'messages'), orderBy('timestamp', 'asc'));
+    const unsub = onSnapshot(q, async (snapshot) => {
+      const grouped = {};
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data();
+        const rId = data.roomId || 'global';
+        if (!grouped[rId]) grouped[rId] = [];
+        let displayText = data.text || '';
+        if (data.ciphertext && data.iv) {
+          displayText = await decryptMessage(rId, { ciphertext: data.ciphertext, iv: data.iv });
+        }
+        grouped[rId].push({ id: docSnap.id, ...data, text: displayText });
+      }
+      setMessagesByRoom((prev) => ({ ...prev, ...grouped }));
+    }, () => {});
+
+    return () => unsub();
+  }, [user.uid, isDemo]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [rawMessages.length, activeChatId]);
+
+  useEffect(() => {
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream || null;
+    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream || null;
+  }, [remoteStream, activeCall]);
+
+  useEffect(() => {
+    callStreamRef.current = callStream;
+    if (localVideoRef.current) localVideoRef.current.srcObject = callStream || null;
+  }, [callStream, activeCall]);
+
+  // Filtered chats by folder & search
+  const visibleChats = useMemo(() => {
+    const q = sidebarSearch.trim().toLowerCase();
+    return chats.filter((c) => {
+      const folderMatch =
+        folderFilter === 'all' ||
+        (folderFilter === 'unread' && c.unread > 0) ||
+        c.type === folderFilter;
+      const qMatch = !q || c.name.toLowerCase().includes(q);
+      return folderMatch && qMatch;
+    });
+  }, [chats, folderFilter, sidebarSearch]);
+
+  // In-chat Rust-accelerated search, excluding blocked senders and reported messages
+  const visibleMessages = useMemo(() => {
+    const filtered = rawMessages.filter(
+      (m) => !blockedUsers.includes(m.senderId) && !reportedMsgIds[m.id]
+    );
+    if (!inChatSearch.trim()) return filtered;
+    return searchMessagesFast(filtered, inChatSearch);
+  }, [rawMessages, inChatSearch, blockedUsers, reportedMsgIds]);
+
+  const appendLocalMessage = (roomId, msgObj) => {
+    setMessagesByRoom((prev) => ({
+      ...prev,
+      [roomId]: [...(prev[roomId] || []), msgObj],
+    }));
+  };
+
+  const updateLocalMessage = (roomId, msgId, updater) => {
+    setMessagesByRoom((prev) => ({
+      ...prev,
+      [roomId]: (prev[roomId] || []).map((m) => (m.id === msgId ? updater(m) : m)),
+    }));
+  };
+
+  const triggerPakLlmReply = async (roomId, userPrompt) => {
+    const aiMsgId = `pak-llm-${Date.now()}`;
+    appendLocalMessage(roomId, {
+      id: aiMsgId,
+      text: 'Pak-LLM AI is thinking...',
+      senderId: 'pak-llm-ai',
+      senderEmail: `Pak-LLM AI (${PAK_LLM_MODEL})`,
+      isAi: true,
+      incognito: incognitoAI,
+      timestamp: Date.now(),
+    });
+
+    setIsAILoading(true);
+    try {
+      const history = (messagesByRoom[roomId] || [])
+        .slice(-6)
+        .filter((m) => m.text)
+        .map((m) => ({
+          role: m.isAi ? 'assistant' : 'user',
+          content: m.text,
+        }));
+      history.push({ role: 'user', content: userPrompt });
+
+      await streamPakLlmChat({
+        messages: history,
+        incognito: incognitoAI,
+        onToken: (partial) => {
+          updateLocalMessage(roomId, aiMsgId, (m) => ({ ...m, text: partial }));
+        },
+      });
+    } finally {
+      setIsAILoading(false);
+    }
+  };
+
+  const handleSendMessage = async () => {
+    const trimmed = message.trim();
+    if (!trimmed && !attachment) return;
+
+    if (!isDemo) {
+      resumeAudio();
+      playMessageSent();
+    }
+
+    // Handle Edit Mode
+    if (editingMsg) {
+      updateLocalMessage(currentRoomId, editingMsg.id, (m) => ({
+        ...m,
+        text: trimmed,
+        edited: true,
+      }));
+      if (!isDemo && !editingMsg.id.startsWith('local-')) {
+        const enc = await encryptMessage(currentRoomId, trimmed);
+        updateDoc(doc(db, 'messages', editingMsg.id), {
+          ciphertext: enc.ciphertext,
+          iv: enc.iv,
+          edited: true,
+        }).catch(() => {});
+      }
+      setEditingMsg(null);
+      setMessage('');
+      return;
+    }
+
+    const msgId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const encrypted = await encryptMessage(currentRoomId, trimmed);
+    const expiresAt = disappearingSecs > 0 ? Date.now() + disappearingSecs * 1000 : null;
+
+    const newMsg = {
+      id: msgId,
+      text: trimmed,
+      ciphertext: encrypted.ciphertext,
+      iv: encrypted.iv,
+      e2eeEngine: encrypted.engine,
+      fileUrl: attachment?.url || null,
+      fileName: attachment?.name || null,
+      fileType: attachment?.type || null,
+      replyTo: replyingTo ? { id: replyingTo.id, sender: replyingTo.senderEmail, text: replyingTo.text } : null,
+      senderId: user.uid,
+      senderEmail: profile.name || myIdentifier,
+      roomId: currentRoomId,
+      timestamp: Date.now(),
+      expiresAt,
+      reactions: {},
+    };
+
+    appendLocalMessage(currentRoomId, newMsg);
+    setMessage('');
+    setAttachment(null);
+    setReplyingTo(null);
+    setShowEmojiPicker(false);
+    setShowMentionPopup(false);
+
+    if (!isDemo && !(isAiChat && incognitoAI)) {
+      addDoc(collection(db, 'messages'), {
+        ciphertext: encrypted.ciphertext,
+        iv: encrypted.iv,
+        e2eeEngine: encrypted.engine,
+        fileUrl: newMsg.fileUrl,
+        fileName: newMsg.fileName,
+        fileType: newMsg.fileType,
+        replyTo: newMsg.replyTo,
+        senderId: user.uid,
+        senderEmail: newMsg.senderEmail,
+        roomId: currentRoomId,
+        timestamp: serverTimestamp(),
+      }).catch(() => {});
+    }
+
+    // Trigger Pak-LLM AI in dedicated AI chat OR via @Pak-LLM inline mention
+    if (isAiChat) {
+      await triggerPakLlmReply(currentRoomId, trimmed);
+    } else if (/@pak-llm/i.test(trimmed)) {
+      const prompt = trimmed.replace(/@pak-llm/gi, '').trim() || 'As-salamu alaykum, please assist.';
+      await triggerPakLlmReply(currentRoomId, prompt);
+    }
+  };
+
+  const handleQuickCompose = async (action) => {
+    setIsAILoading(true);
+    try {
+      const contextText = action === 'summarize'
+        ? rawMessages.slice(-8).map((m) => `${m.senderEmail}: ${m.text}`).join('\n')
+        : message;
+      const result = await requestPakLlmSuggest({
+        action,
+        text: contextText,
+        context: `Chat: ${activeChatId} on Ummah Sync`,
+      });
+      setMessage(result);
+    } finally {
+      setIsAILoading(false);
+    }
+  };
+
+  const handleReact = (msgId, emoji) => {
+    updateLocalMessage(currentRoomId, msgId, (m) => {
+      const nextReactions = { ...(m.reactions || {}) };
+      nextReactions[emoji] = (nextReactions[emoji] || 0) + 1;
+      return { ...m, reactions: nextReactions };
+    });
+  };
+
+  const handleDeleteMessage = (msgId) => {
+    setMessagesByRoom((prev) => ({
+      ...prev,
+      [currentRoomId]: (prev[currentRoomId] || []).filter((m) => m.id !== msgId),
+    }));
+    if (!isDemo && !msgId.startsWith('local-')) {
+      deleteDoc(doc(db, 'messages', msgId)).catch(() => {});
+    }
+  };
+
+  // Community safety: block abusive senders locally + in the user's profile
+  const handleToggleBlock = async (senderId, senderName) => {
+    if (!senderId || senderId === user.uid) return;
+    const isBlocked = blockedUsers.includes(senderId);
+    const next = isBlocked
+      ? blockedUsers.filter((id) => id !== senderId)
+      : [...blockedUsers, senderId];
+    setBlockedUsers(next);
+    if (!isDemo) {
+      setDoc(doc(db, 'users', user.uid), { blockedUsers: next }, { merge: true }).catch(() => {});
+    }
+    if (!isBlocked && senderName) {
+      setReportFeedback('');
+    }
+  };
+
+  const openReportModal = (msg) => {
+    setReportTarget(msg);
+    setReportReason('Harassment or abuse');
+    setReportDetails('');
+    setReportFeedback('');
+    setShowModal('report');
+  };
+
+  const handleSubmitReport = async () => {
+    if (!reportTarget) return;
+    setReportFeedback('');
+    const payload = {
+      messageId: reportTarget.id,
+      reportedSenderId: reportTarget.senderId || 'unknown',
+      reportedSenderName: reportTarget.senderEmail || 'Unknown sender',
+      messageText: (reportTarget.text || '').slice(0, 1000),
+      roomId: currentRoomId,
+      reason: reportReason,
+      details: (reportDetails || '').slice(0, 500),
+      reporterUid: user.uid,
+      createdAt: Date.now(),
+      status: 'open',
+    };
+    try {
+      if (!isDemo) {
+        await addDoc(collection(db, 'reports'), {
+          ...payload,
+          timestamp: serverTimestamp(),
+        });
+      }
+      setReportedMsgIds((prev) => ({ ...prev, [reportTarget.id]: true }));
+      setReportFeedback(
+        isDemo
+          ? 'Report recorded in this demo workspace. The message is now hidden.'
+          : 'Thank you. Your report was sent to the Ummah Sync moderation team and the message is now hidden.'
+      );
+    } catch {
+      setReportFeedback('Could not send the report right now. Please email saad@sbf-consultancy.net.');
+    }
+  };
+
+  // Apple App Store 5.1.1(v) / Google Play account deletion requirement
+  const handleDeleteAccount = async () => {
+    if (deletingAccount) return;
+    if (isDemo) {
+      if (onDemoLogout) onDemoLogout();
+      return;
+    }
+    setDeletingAccount(true);
+    setDeleteError('');
+    try {
+      // Remove the user's own messages and profile document first.
+      const ownMessages = await getDocs(
+        query(collection(db, 'messages'), where('senderId', '==', user.uid))
+      );
+      const batch = writeBatch(db);
+      ownMessages.forEach((docSnap) => batch.delete(docSnap.ref));
+      batch.delete(doc(db, 'users', user.uid));
+      await batch.commit();
+      if (auth.currentUser) {
+        await deleteUser(auth.currentUser);
+      } else {
+        await signOut(auth);
+      }
+      setShowModal(null);
+    } catch (err) {
+      if (err?.code === 'auth/requires-recent-login') {
+        setDeleteError('For your security, please log out, sign back in, and try deleting your account again.');
+      } else {
+        setDeleteError('Could not delete your account right now. Please try again or email saad@sbf-consultancy.net.');
+      }
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
+  const handleCreatePoll = () => {
+    const q = pollQuestion.trim();
+    const opts = pollOptionsText.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!q || opts.length < 2) return;
+    appendLocalMessage(currentRoomId, {
+      id: `poll-${Date.now()}`,
+      text: `Poll: ${q}`,
+      poll: {
+        question: q,
+        options: opts.map((label, idx) => ({ id: idx, label, votes: 0, voted: false })),
+      },
+      senderId: user.uid,
+      senderEmail: profile.name || myIdentifier,
+      timestamp: Date.now(),
+    });
+    setPollQuestion('');
+    setShowModal(null);
+  };
+
+  const handleVotePoll = (msgId, optId) => {
+    updateLocalMessage(currentRoomId, msgId, (m) => {
+      if (!m.poll) return m;
+      return {
+        ...m,
+        poll: {
+          ...m.poll,
+          options: m.poll.options.map((o) =>
+            o.id === optId ? { ...o, votes: o.voted ? o.votes - 1 : o.votes + 1, voted: !o.voted } : o
+          ),
+        },
+      };
+    });
+  };
+
+  const handleCreateChat = (e) => {
+    e.preventDefault();
+    const clean = newChatName.trim();
+    if (!clean) return;
+    const prefixMap = {
+      direct: '',
+      group: 'Group: ',
+      channel: 'Channel: ',
+      community: 'Community: ',
+      secret: 'Secret: ',
+    };
+    const fullName = `${prefixMap[newChatType] || ''}${clean}`;
+    if (!chats.some((c) => c.id === fullName)) {
+      setChats((prev) => [
+        prev[0],
+        { id: fullName, name: fullName, type: newChatType === 'secret' ? 'direct' : newChatType, secret: newChatType === 'secret', pinned: false, unread: 0 },
+        ...prev.slice(1),
+      ]);
+    }
+    setActiveChatId(fullName);
+    if (newChatType === 'secret') setDisappearingSecs(60);
+    setNewChatName('');
+    setShowModal(null);
+    setMobileChatOpen(true);
+  };
+
+  const handleSaveProfile = async () => {
+    document.documentElement.setAttribute('data-theme', profile.theme);
+    if (!isDemo) {
+      setDoc(doc(db, 'users', user.uid), { profile }, { merge: true }).catch(() => {});
+    }
+    setShowModal(null);
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) return;
+    if (isDemo) {
+      setAttachment({ url: URL.createObjectURL(file), name: file.name, type: file.type });
+      return;
+    }
+    try {
+      const sRef = ref(storage, `uploads/${user.uid}/${Date.now()}_${file.name}`);
+      const snap = await uploadBytes(sRef, file);
+      const url = await getDownloadURL(snap.ref);
+      setAttachment({ url, name: file.name, type: file.type });
+    } catch {
+      setAttachment({ url: URL.createObjectURL(file), name: file.name, type: file.type });
+    }
+  };
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks = [];
+      recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          appendLocalMessage(currentRoomId, {
+            id: `voice-${Date.now()}`,
+            text: 'Voice Note',
+            audioBase64: reader.result,
+            senderId: user.uid,
+            senderEmail: profile.name || myIdentifier,
+            timestamp: Date.now(),
+          });
+        };
+        reader.readAsDataURL(new Blob(chunks, { type: mimeType }));
+      };
+      recorder.start(100);
+      setMediaRecorder(recorder);
+      setIsRecording(true);
+    } catch {
+      // ignore if mic denied
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+      setIsRecording(false);
+    }
+  };
+
+  const initiateCall = async (type, isAnswering = false) => {
+    setActiveCall(type);
+    setIsMuted(false);
+    setIsCameraOff(false);
+    setCallHistory((prev) => [
+      { id: `call-${Date.now()}`, peer: activeChatId, type, direction: isAnswering ? 'incoming' : 'outgoing', duration: 'Active', timestamp: Date.now() },
+      ...prev,
+    ]);
+    if (isDemo) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' });
+      setCallStream(stream);
+      callStreamRef.current = stream;
+      const peer = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
+      });
+      peerRef.current = peer;
+      stream.getTracks().forEach((t) => peer.addTrack(t, stream));
+      peer.ontrack = (e) => setRemoteStream(e.streams[0]);
+      const callTarget = isAnswering ? incomingCallData?.from : (activeChatId === 'SBF Global Team' ? 'global' : activeChatId);
+      peer.onicecandidate = (e) => {
+        if (e.candidate) socket.emit('ice-candidate', { to: callTarget, from: myIdentifier, candidate: e.candidate });
+      };
+      if (!isAnswering) {
+        const offer = await peer.createOffer();
+        await peer.setLocalDescription(offer);
+        socket.emit('call-user', { to: callTarget, from: myIdentifier, type, offer });
+      } else if (incomingCallData?.offer) {
+        await peer.setRemoteDescription(new RTCSessionDescription(incomingCallData.offer));
+        const answer = await peer.createAnswer();
+        await peer.setLocalDescription(answer);
+        socket.emit('answer-call', { to: incomingCallData.from, from: myIdentifier, answer });
+      }
+    } catch {
+      setActiveCall(null);
+    }
+  };
+
+  const toggleScreenShare = async () => {
+    if (isDemo) { setIsScreenSharing((s) => !s); return; }
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const screenTrack = displayStream.getVideoTracks()[0];
+      const sender = peerRef.current?.getSenders().find((s) => s.track?.kind === 'video');
+      if (sender && screenTrack) sender.replaceTrack(screenTrack);
+      setIsScreenSharing(true);
+      screenTrack.onended = () => setIsScreenSharing(false);
+    } catch {
+      setIsScreenSharing(false);
+    }
+  };
+
+  const endCall = (emitEvent = true) => {
+    stopRingtone();
+    if (!isDemo) playCallEnded();
+    const dur = `${String(Math.floor(callSeconds / 60)).padStart(2, '0')}:${String(callSeconds % 60).padStart(2, '0')}`;
+    setCallHistory((prev) => prev.map((c, idx) => (idx === 0 && c.duration === 'Active' ? { ...c, duration: dur } : c)));
+    setActiveCall(null);
+    setIncomingCallData(null);
+    setRemoteStream(null);
+    setIsScreenSharing(false);
+    callStreamRef.current?.getTracks().forEach((t) => t.stop());
+    setCallStream(null);
+    peerRef.current?.close();
+    peerRef.current = null;
+    if (emitEvent && !isDemo) {
+      socket.emit('end-call', { to: activeChatId === 'SBF Global Team' ? 'global' : activeChatId, from: myIdentifier });
+    }
+  };
+
+  const postStatus = (type, content) => {
+    if (!content) return;
+    const entry = {
+      id: `st-${Date.now()}`,
+      type,
+      content,
+      bg: statusBg,
+      ownerName: profile.name || myIdentifier,
+      views: 1,
+      timestamp: Date.now(),
+    };
+    setMyStatuses((prev) => [entry, ...prev]);
+    setShowStatusCompose(false);
+    setStatusText('');
+  };
+
+  const handleLogout = () => {
+    if (isDemo && onDemoLogout) onDemoLogout();
+    else signOut(auth);
+  };
+
+  // 2FA PIN Lock Screen
+  if (isLockedBy2FA && profile.twoFaPin) {
+    return (
+      <div className="auth-container" data-testid="twofa-lock-screen">
+        <div style={{ background: 'white', padding: '2rem', borderRadius: 16, maxWidth: 360, width: '100%', textAlign: 'center', boxShadow: 'var(--shadow-lg)' }}>
+          <KeyRound size={42} color="#075E54" style={{ marginBottom: 12 }} />
+          <h2 style={{ margin: '0 0 0.5rem', color: '#075E54' }}>Two-Step Verification</h2>
+          <p style={{ fontSize: '0.86rem', color: '#64748b', marginBottom: '1rem' }}>Enter your 2FA PIN to unlock Ummah Sync.</p>
+          {unlockError && <div style={{ color: '#b91c1c', fontSize: '0.82rem', marginBottom: 8 }}>{unlockError}</div>}
+          <input
+            type="password"
+            aria-label="2FA Unlock PIN"
+            value={unlockPinInput}
+            onChange={(e) => setUnlockPinInput(e.target.value)}
+            placeholder="Enter PIN"
+            style={{ width: '100%', padding: '0.75rem', borderRadius: 8, border: '1px solid #cbd5e1', textAlign: 'center', fontSize: '1.1rem', letterSpacing: '0.3rem', marginBottom: '1rem' }}
+          />
+          <button
+            type="button"
+            className="modal-btn"
+            style={{ width: '100%' }}
+            onClick={() => {
+              if (unlockPinInput === profile.twoFaPin) {
+                setIsLockedBy2FA(false);
+                setUnlockPinInput('');
+                setUnlockError('');
+              } else {
+                setUnlockError('Incorrect 2FA PIN.');
+              }
+            }}
+          >
+            Unlock Workspace
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const pinnedMessage = rawMessages.find((m) => m.id === pinnedMsgId);
+
+  return (
+    <div className="app-container" onClick={resumeAudio}>
+      {/* SIDE TOOLBAR */}
+      <div className="side-toolbar">
+        <div className={`toolbar-icon ${sidebarTab === 'chats' ? 'active' : ''}`} onClick={() => setSidebarTab('chats')} title="Chats">
+          <MessageSquare size={22} />
+        </div>
+        <div className={`toolbar-icon ${sidebarTab === 'status' ? 'active' : ''}`} onClick={() => setSidebarTab('status')} title="Status">
+          <Circle size={22} />
+        </div>
+        <div className={`toolbar-icon ${sidebarTab === 'calls' ? 'active' : ''}`} onClick={() => setSidebarTab('calls')} title="Calls">
+          <Phone size={22} />
+        </div>
+        <div
+          className={`toolbar-icon ${isAiChat ? 'active' : ''}`}
+          onClick={() => { setActiveChatId(PAK_LLM_CHAT_ID); setSidebarTab('chats'); setMobileChatOpen(true); }}
+          title="Pak-LLM AI"
+        >
+          <Sparkles size={22} />
+        </div>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div
+            className="toolbar-icon"
+            data-testid="theme-toggle-btn"
+            onClick={() => {
+              const nextTheme = profile.theme === 'dark' ? 'light' : 'dark';
+              setProfile((p) => ({ ...p, theme: nextTheme }));
+              document.documentElement.setAttribute('data-theme', nextTheme);
+            }}
+            title={profile.theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Pak-LLM Dark Obsidian Mode'}
+          >
+            {profile.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+          </div>
+          <div className="toolbar-icon" onClick={() => setShowModal('profile')} title="Settings & Privacy">
+            <Settings size={21} />
+          </div>
+          <div className="toolbar-icon" onClick={handleLogout} title="Logout">
+            <LogOut size={20} />
+          </div>
+        </div>
+      </div>
+
+      {/* SIDEBAR */}
+      <div className="sidebar" style={{ display: mobileChatOpen ? 'none' : 'flex', position: 'relative' }}>
+        <div className="sidebar-header" style={{ minHeight: 74 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
+            <img src="/logo.png" alt="Ummah Sync" style={{ width: 42, height: 42, borderRadius: 10 }} />
+            <div>
+              <h1 className="sidebar-title" style={{ fontSize: '1.15rem', margin: 0 }}>Ummah Sync</h1>
+              <div style={{ fontSize: '0.68rem', color: '#128C7E', fontWeight: 600 }}>
+                Private &amp; Protected
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              data-testid="new-chat-btn"
+              className="icon-btn"
+              title="New Chat / Group / Channel / Community"
+              onClick={() => setShowModal('newChat')}
+            >
+              <Plus size={21} />
+            </button>
+            <button type="button" className="icon-btn" title="Settings" onClick={() => setShowModal('profile')}>
+              <MoreVertical size={20} />
+            </button>
+          </div>
+        </div>
+
+        {/* Real Search Bar */}
+        {sidebarTab === 'chats' && (
+          <>
+            <div className="search-container">
+              <div className="search-box">
+                <Search size={16} className="search-icon" />
+                <input
+                  aria-label="Search chats"
+                  placeholder="Search chats, channels, or Pak-LLM..."
+                  value={sidebarSearch}
+                  onChange={(e) => setSidebarSearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Chat Folders */}
+            <div className="folder-pills" role="tablist" aria-label="Chat folders">
+              {[
+                ['all', 'All'],
+                ['unread', 'Unread'],
+                ['group', 'Groups'],
+                ['channel', 'Channels'],
+                ['community', 'Communities'],
+                ['ai', 'Pak-LLM AI'],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`folder-pill ${folderFilter === id ? 'active' : ''}`}
+                  onClick={() => setFolderFilter(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Mobile Bottom Tabs */}
+        <div className="sidebar-tabs">
+          <button type="button" className={`sidebar-tab ${sidebarTab === 'chats' ? 'active' : ''}`} onClick={() => setSidebarTab('chats')}>
+            <MessageSquare size={18} className="mobile-only-icon" /><span>Chats</span>
+          </button>
+          <button type="button" className={`sidebar-tab ${sidebarTab === 'status' ? 'active' : ''}`} onClick={() => setSidebarTab('status')}>
+            <Circle size={18} className="mobile-only-icon" /><span>Status</span>
+          </button>
+          <button type="button" className={`sidebar-tab ${sidebarTab === 'calls' ? 'active' : ''}`} onClick={() => setSidebarTab('calls')}>
+            <Phone size={18} className="mobile-only-icon" /><span>Calls</span>
+          </button>
+          <button type="button" className="sidebar-tab" onClick={() => setShowModal('profile')}>
+            <Settings size={18} className="mobile-only-icon" /><span>Settings</span>
+          </button>
+        </div>
+
+        {/* Chats List */}
+        {sidebarTab === 'chats' && (
+          <div className="contact-list" data-testid="chat-list">
+            {visibleChats.map((c) => {
+              const rId = c.id === 'SBF Global Team' ? 'global' : c.id;
+              const list = messagesByRoom[rId] || [];
+              const last = list[list.length - 1];
+              const isPak = c.type === 'ai';
+              return (
+                <div
+                  key={c.id}
+                  data-testid={`chat-item-${c.id}`}
+                  className={`contact-item ${activeChatId === c.id ? 'active' : ''} ${isPak ? 'pak-llm-chat-row' : ''}`}
+                  onClick={() => {
+                    setActiveChatId(c.id);
+                    setChats((prev) => prev.map((x) => (x.id === c.id ? { ...x, unread: 0 } : x)));
+                    setMobileChatOpen(true);
+                  }}
+                >
+                  <div className="avatar" style={isPak ? { background: 'linear-gradient(135deg, #075E54, #128C7E)' } : undefined}>
+                    {isPak ? <Sparkles size={18} /> : c.type === 'channel' ? <Radio size={17} /> : c.type === 'community' ? <Users size={17} /> : c.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="contact-info">
+                    <div className="contact-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span>{c.name}</span>
+                      {isPak && <span className="pak-llm-badge">Sole AI</span>}
+                      {c.secret && <Lock size={12} color="#075E54" />}
+                    </div>
+                    <div className="contact-preview">
+                      {last ? (last.audioBase64 ? 'Voice Note' : last.text) : 'Tap to open encrypted chat'}
+                    </div>
+                  </div>
+                  <div className="contact-meta">
+                    {last?.timestamp && <span className="contact-time">{formatTimestamp(last.timestamp)}</span>}
+                    {c.unread > 0 && (
+                      <span style={{ background: '#25D366', color: 'white', borderRadius: 999, padding: '1px 6px', fontSize: '0.7rem', fontWeight: 700 }}>
+                        {c.unread}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Status Tab */}
+        {sidebarTab === 'status' && (
+          <div className="contact-list" data-testid="status-tab-panel">
+            <div className="status-section">
+              <div className="status-section-title">My Status (24h)</div>
+              <div className="status-item" data-testid="add-status-trigger" onClick={() => setShowStatusCompose(true)}>
+                <div className="status-avatar-wrap">
+                  <div className="status-avatar">{(profile.name || 'U').charAt(0).toUpperCase()}</div>
+                  <span className="add-status-btn">+</span>
+                </div>
+                <div className="status-info">
+                  <div className="status-name">My Status</div>
+                  <div className="status-time">{myStatuses.length ? `${myStatuses.length} active update(s)` : 'Tap to add status update'}</div>
+                </div>
+              </div>
+              {myStatuses.map((st) => (
+                <div key={st.id} className="status-item" style={{ justifyContent: 'space-between' }}>
+                  <div onClick={() => setViewingStatus({ owner: st.ownerName, items: [st], idx: 0 })} style={{ flex: 1 }}>
+                    <div className="status-name">{st.content.slice(0, 32)}</div>
+                    <div className="status-time">{formatTimestamp(st.timestamp)} • {st.views} view(s)</div>
+                  </div>
+                  <button type="button" className="msg-mini-btn" onClick={() => setMyStatuses((p) => p.filter((x) => x.id !== st.id))}>
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {contactStatuses.length > 0 && (
+              <div className="status-section">
+                <div className="status-section-title">Recent Updates</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Calls Tab */}
+        {sidebarTab === 'calls' && (
+          <div className="contact-list" data-testid="calls-tab-panel" style={{ padding: '8px 0' }}>
+            <div className="status-section-title" style={{ padding: '6px 14px' }}>Recent Call History</div>
+            {callHistory.map((c) => (
+              <div key={c.id} className="contact-item">
+                <div className="avatar">{c.peer.charAt(0).toUpperCase()}</div>
+                <div className="contact-info">
+                  <div className="contact-name">{c.peer}</div>
+                  <div className="contact-preview">{c.direction} {c.type} call • {c.duration}</div>
+                </div>
+                <button type="button" className="icon-btn" onClick={() => { setActiveChatId(c.peer); initiateCall(c.type); }}>
+                  {c.type === 'video' ? <Video size={18} /> : <Phone size={18} />}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Floating Pak-LLM AI FAB (Meta AI-style ring button) */}
+        <button
+          type="button"
+          className="pak-llm-fab"
+          data-testid="pak-llm-fab"
+          title="Ask Pak-LLM AI (Sole Sovereign AI)"
+          aria-label="Open Pak-LLM AI"
+          onClick={() => {
+            setActiveChatId(PAK_LLM_CHAT_ID);
+            setSidebarTab('chats');
+            setMobileChatOpen(true);
+          }}
+        >
+          <Sparkles size={22} />
+        </button>
+
+        <div style={{ padding: '8px 12px', borderTop: '1px solid var(--wa-border)', display: 'flex', gap: 8 }}>
+          <button type="button" onClick={() => setShowModal('zakat')} style={{ flex: 1, background: '#F0FDF4', color: '#166534', fontSize: '0.76rem', padding: '7px', borderRadius: 8, fontWeight: 600, border: 'none', cursor: 'pointer' }}>Zakat</button>
+          <button type="button" onClick={() => setShowModal('consult')} style={{ flex: 1, background: '#EFF6FF', color: '#1E3A8A', fontSize: '0.76rem', padding: '7px', borderRadius: 8, fontWeight: 600, border: 'none', cursor: 'pointer' }}>Consult SBF</button>
+        </div>
+      </div>
+
+      {/* CHAT PANEL */}
+      <div className={`chat-panel ${mobileChatOpen ? 'mobile-open' : ''}`}>
+        <div className="chat-header">
+          <button type="button" className="icon-btn" onClick={() => setMobileChatOpen(false)} style={{ marginRight: 6 }}>
+            <ChevronLeft size={22} />
+          </button>
+          <div className="avatar" style={isAiChat ? { background: 'linear-gradient(135deg, #075E54, #128C7E)' } : undefined}>
+            {isAiChat ? <Sparkles size={18} /> : activeChatId.charAt(0).toUpperCase()}
+          </div>
+          <div className="chat-header-info">
+            <div className="chat-header-name" data-testid="active-chat-title">{activeChatId}</div>
+            <div className="chat-header-status">
+              {isAiChat
+                ? `Pak-LLM AI • ${incognitoAI ? 'Private Mode (Not Saved)' : 'Ready to Help'}`
+                : `Private & encrypted${disappearingSecs ? ` • Clears in ${disappearingSecs}s` : ''}`}
+            </div>
+          </div>
+          <div className="chat-header-actions">
+            {isAiChat ? (
+              <button
+                type="button"
+                data-testid="incognito-ai-toggle"
+                className="icon-btn"
+                title="Toggle Incognito AI Mode (Zero Data Retention)"
+                style={{ width: 'auto', padding: '4px 10px', borderRadius: 999, background: incognitoAI ? '#1e293b' : 'rgba(255,255,255,0.15)', color: 'white', fontSize: '0.74rem', gap: 5, display: 'inline-flex', alignItems: 'center' }}
+                onClick={() => setIncognitoAI((v) => !v)}
+              >
+                <EyeOff size={15} /> {incognitoAI ? 'Incognito ON' : 'Incognito'}
+              </button>
+            ) : (
+              <>
+                <button type="button" data-testid="safety-number-btn" className="icon-btn" title="Verify 60-digit Safety Number" onClick={() => setShowModal('safety')}>
+                  <ShieldCheck size={19} />
+                </button>
+                <button type="button" className="icon-btn" title="Search in chat" onClick={() => setShowInChatSearch((v) => !v)}>
+                  <Search size={18} />
+                </button>
+                <button type="button" className="icon-btn" title="Create Poll" onClick={() => setShowModal('poll')}>
+                  <BarChart3 size={18} />
+                </button>
+                <button type="button" className="icon-btn" title="Voice Call" onClick={() => initiateCall('voice')}>
+                  <Phone size={18} />
+                </button>
+                <button type="button" className="icon-btn" title="Video Call" onClick={() => initiateCall('video')}>
+                  <Video size={18} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {isAiChat && incognitoAI && (
+          <div className="incognito-banner" data-testid="incognito-banner">
+            <span><EyeOff size={13} style={{ display: 'inline', marginRight: 6 }} />Private AI Mode is on — this conversation will not be saved.</span>
+          </div>
+        )}
+
+        {showInChatSearch && (
+          <div style={{ padding: '6px 12px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Search size={15} color="#64748b" />
+            <input
+              aria-label="Search messages in chat"
+              placeholder="Search messages (Rust-accelerated)..."
+              value={inChatSearch}
+              onChange={(e) => setInChatSearch(e.target.value)}
+              style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: '0.88rem' }}
+            />
+            {inChatSearch && <button type="button" className="msg-mini-btn" onClick={() => setInChatSearch('')}>Clear</button>}
+          </div>
+        )}
+
+        {pinnedMessage && (
+          <div className="pinned-banner" data-testid="pinned-banner">
+            <Pin size={14} /> <strong>Pinned:</strong> <span>{pinnedMessage.text.slice(0, 80)}</span>
+            <button type="button" className="msg-mini-btn" style={{ marginLeft: 'auto' }} onClick={() => setPinnedMsgId(null)}>Unpin</button>
+          </div>
+        )}
+
+        {/* Messages */}
+        <div className="message-list" style={profile.wallpaper ? { backgroundImage: `url(${profile.wallpaper})`, backgroundSize: 'cover' } : {}}>
+          <div className="system-message">
+            {isAiChat
+              ? 'Built-in Pak-LLM AI Assistant — SBF Consultancy (Pvt.) Ltd.'
+              : 'Messages in this chat are private and encrypted. Tap the shield icon to check your security number.'}
+          </div>
+
+          {visibleMessages.map((msg) => {
+            const isMe = msg.senderId === user.uid;
+            const isRtl = /[\u0600-\u06FF]/.test(msg.text || '');
+            return (
+              <div key={msg.id} data-testid="chat-message" className={`message ${isMe ? 'sent' : 'received'}`}>
+                {!isMe && (
+                  <div className="message-sender-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>{msg.senderEmail}</span>
+                    {msg.isAi && <span className="pak-llm-badge"><Sparkles size={10} /> Pak-LLM AI</span>}
+                  </div>
+                )}
+
+                {msg.replyTo && (
+                  <div className="reply-quote">
+                    <strong>{msg.replyTo.sender}</strong>: {msg.replyTo.text?.slice(0, 60)}
+                  </div>
+                )}
+
+                <div className="message-bubble" dir={isRtl ? 'rtl' : 'ltr'}>
+                  {msg.text && msg.text !== 'Voice Note' && <span>{msg.text}</span>}
+                  {msg.edited && <em style={{ fontSize: '0.7rem', opacity: 0.7, marginLeft: 6 }}>(edited)</em>}
+
+                  {msg.poll && (
+                    <div className="poll-card" data-testid="poll-card">
+                      {msg.poll.options.map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          className={`poll-option-btn ${o.voted ? 'voted' : ''}`}
+                          onClick={() => handleVotePoll(msg.id, o.id)}
+                        >
+                          <span>{o.label}</span>
+                          <span>{o.votes} vote(s)</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {(msg.audioBase64 || msg.audioUrl) && (
+                    <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, minWidth: 220 }}>
+                      <Mic size={15} color="#128C7E" />
+                      <audio
+                        controls
+                        src={msg.audioBase64 || msg.audioUrl}
+                        onPlay={(e) => { e.currentTarget.playbackRate = playbackSpeed; }}
+                        style={{ flex: 1, height: 32 }}
+                      />
+                      <button
+                        type="button"
+                        className="msg-mini-btn"
+                        onClick={() => setPlaybackSpeed((s) => (s === 1 ? 1.5 : s === 1.5 ? 2 : 1))}
+                      >
+                        {playbackSpeed}x
+                      </button>
+                    </div>
+                  )}
+
+                  {msg.fileUrl && (msg.fileType?.startsWith('image/') ? (
+                    <img src={msg.fileUrl} alt={msg.fileName || 'attachment'} style={{ maxWidth: '100%', borderRadius: 6, marginTop: 4 }} />
+                  ) : (
+                    <div className="file-bubble">
+                      <FileText size={16} color="#128C7E" />
+                      <a href={msg.fileUrl} target="_blank" rel="noreferrer">{msg.fileName || 'Download File'}</a>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Reactions */}
+                {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                  <div className="reactions-row">
+                    {Object.entries(msg.reactions).map(([em, count]) => (
+                      <span key={em} className="reaction-chip">{em} {count}</span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Quick Actions */}
+                <div className="msg-actions-bar">
+                  {QUICK_REACTIONS.map((em) => (
+                    <button key={em} type="button" className="msg-mini-btn" onClick={() => handleReact(msg.id, em)}>{em}</button>
+                  ))}
+                  <button type="button" className="msg-mini-btn" title="Reply" onClick={() => setReplyingTo(msg)}><Reply size={11} /></button>
+                  <button type="button" className="msg-mini-btn" title="Pin" onClick={() => setPinnedMsgId(msg.id)}><Pin size={11} /></button>
+                  <button
+                    type="button"
+                    className="msg-mini-btn"
+                    title="Star"
+                    onClick={() => setStarredIds((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))}
+                  >
+                    <Star size={11} fill={starredIds[msg.id] ? '#f59e0b' : 'none'} />
+                  </button>
+                  {isMe ? (
+                    <>
+                      <button type="button" className="msg-mini-btn" title="Edit" onClick={() => { setEditingMsg(msg); setMessage(msg.text); }}><Edit3 size={11} /></button>
+                      <button type="button" className="msg-mini-btn" title="Delete" onClick={() => handleDeleteMessage(msg.id)}><Trash2 size={11} /></button>
+                    </>
+                  ) : (
+                    !String(msg.senderId || '').startsWith('system') && (
+                      <>
+                        <button
+                          type="button"
+                          className="msg-mini-btn"
+                          title="Report message"
+                          aria-label="Report message"
+                          onClick={() => openReportModal(msg)}
+                        >
+                          <Flag size={11} />
+                        </button>
+                        {!msg.isAi && msg.senderId && msg.senderId !== 'pak-llm-ai' && (
+                          <button
+                            type="button"
+                            className="msg-mini-btn"
+                            title={blockedUsers.includes(msg.senderId) ? 'Unblock sender' : 'Block sender'}
+                            aria-label={blockedUsers.includes(msg.senderId) ? 'Unblock sender' : 'Block sender'}
+                            onClick={() => handleToggleBlock(msg.senderId, msg.senderEmail)}
+                          >
+                            {blockedUsers.includes(msg.senderId) ? <UserCheck size={11} /> : <UserX size={11} />}
+                          </button>
+                        )}
+                      </>
+                    )
+                  )}
+                </div>
+
+                <div className="message-meta">
+                  <span>{formatTimestamp(msg.timestamp)}</span>
+                  {isMe && profile.readReceipts && <span className="msg-ticks read"><CheckCheck size={13} /></span>}
+                </div>
+              </div>
+            );
+          })}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* Pak-LLM Quick Compose Bar */}
+        <div style={{ display: 'flex', gap: 6, padding: '5px 12px', background: 'var(--wa-bg-panel)', overflowX: 'auto', alignItems: 'center' }}>
+          <span className="pak-llm-badge"><Sparkles size={11} /> Pak-LLM</span>
+          {[
+            ['Adab & Greeting', 'islamic_greeting'],
+            ['Urdu', 'urdu'],
+            ['Formal', 'formal'],
+            ['Summarize', 'summarize'],
+          ].map(([label, action]) => (
+            <button
+              key={action}
+              type="button"
+              data-testid={`ai-chip-${action}`}
+              onClick={() => handleQuickCompose(action)}
+              disabled={isAILoading}
+              style={{ whiteSpace: 'nowrap', fontSize: '0.72rem', padding: '4px 10px', borderRadius: 12, background: '#128C7E', color: 'white', fontWeight: 600, border: 'none', cursor: 'pointer', opacity: isAILoading ? 0.5 : 1 }}
+            >
+              {isAILoading ? '...' : label}
+            </button>
+          ))}
+          {!isAiChat && (
+            <button
+              type="button"
+              data-testid="ai-chip-mention"
+              onClick={() => setMessage((prev) => (prev.startsWith('@Pak-LLM') ? prev : `@Pak-LLM ${prev}`))}
+              style={{ whiteSpace: 'nowrap', fontSize: '0.72rem', padding: '4px 10px', borderRadius: 12, background: '#075E54', color: '#fde68a', fontWeight: 700, border: '1px solid #fbbf24', cursor: 'pointer' }}
+            >
+              @Pak-LLM
+            </button>
+          )}
+        </div>
+
+        {/* Composer */}
+        <div className="input-area">
+          {(replyingTo || editingMsg) && (
+            <div className="attachment-preview" style={{ justifyContent: 'space-between' }}>
+              <span>
+                {editingMsg ? `Editing message: "${editingMsg.text.slice(0, 40)}"` : `Replying to ${replyingTo.senderEmail}: "${replyingTo.text.slice(0, 40)}"`}
+              </span>
+              <X size={14} style={{ cursor: 'pointer' }} onClick={() => { setReplyingTo(null); setEditingMsg(null); }} />
+            </div>
+          )}
+          {attachment && (
+            <div className="attachment-preview">
+              <FileText size={14} /> {attachment.name}
+              <X size={14} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setAttachment(null)} />
+            </div>
+          )}
+          <div className="input-container" style={{ position: 'relative' }}>
+            {showMentionPopup && !isAiChat && (
+              <div className="mention-popup" data-testid="mention-popup">
+                <button
+                  type="button"
+                  className="mention-option"
+                  onClick={() => {
+                    setMessage((prev) => prev.replace(/@[\w-]*$/, '@Pak-LLM '));
+                    setShowMentionPopup(false);
+                  }}
+                >
+                  <Sparkles size={16} color="#075E54" />
+                  <div>
+                    <div style={{ fontWeight: 700 }}>@Pak-LLM</div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Ask Pak-LLM AI ({PAK_LLM_MODEL}) in this chat</div>
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {showEmojiPicker && (
+              <div style={{ position: 'absolute', bottom: '100%', left: 0, zIndex: 25 }}>
+                <EmojiPicker onEmojiClick={(e) => setMessage((prev) => prev + e.emoji)} />
+              </div>
+            )}
+
+            <button type="button" className="icon-btn" onClick={() => setShowEmojiPicker((v) => !v)}><Smile size={21} /></button>
+            <input type="file" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileUpload} />
+            <button type="button" className="icon-btn" onClick={() => fileInputRef.current?.click()}><Paperclip size={21} /></button>
+
+            <textarea
+              className="message-input"
+              data-testid="message-composer"
+              placeholder={isAiChat ? 'Ask Pak-LLM AI anything (English / اردو)...' : 'Type a message or @Pak-LLM...'}
+              rows={1}
+              value={message}
+              onChange={(e) => {
+                const val = e.target.value;
+                setMessage(val);
+                setShowMentionPopup(/(^|\s)@[\w-]*$/.test(val));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+              }}
+            />
+
+            {message.trim() || attachment ? (
+              <button type="button" data-testid="send-message-btn" className="send-btn" onClick={handleSendMessage}>
+                <Send size={18} />
+              </button>
+            ) : isRecording ? (
+              <button type="button" className="send-btn recording" onClick={stopRecording}><Square size={18} fill="white" /></button>
+            ) : (
+              <button type="button" className="send-btn" onClick={startRecording} style={{ background: 'var(--wa-icon)' }}><Mic size={18} /></button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* STATUS COMPOSE MODAL */}
+      {showStatusCompose && (
+        <div className="modal-overlay" onClick={() => setShowStatusCompose(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Add 24h Status Update</h3>
+              <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowStatusCompose(false)} />
+            </div>
+            <div className="modal-body">
+              <div style={{ background: statusBg, borderRadius: 10, padding: '1.25rem', minHeight: 120, display: 'flex', alignItems: 'center' }}>
+                <textarea
+                  aria-label="Status text"
+                  placeholder="Share a reminder, Ayah, or update..."
+                  value={statusText}
+                  onChange={(e) => setStatusText(e.target.value)}
+                  style={{ background: 'transparent', border: 'none', color: 'white', textAlign: 'center', fontSize: '1.1rem', width: '100%', resize: 'none', outline: 'none' }}
+                  rows={3}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {STATUS_BG_PRESETS.map((c) => (
+                  <div key={c} onClick={() => setStatusBg(c)} style={{ width: 28, height: 28, borderRadius: '50%', background: c, cursor: 'pointer', border: statusBg === c ? '3px solid #0f172a' : '2px solid transparent' }} />
+                ))}
+              </div>
+              <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={() => postStatus('text', statusText.trim())}>
+                Post Status
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STATUS VIEWER */}
+      {viewingStatus && (
+        <div className="status-viewer" onClick={() => setViewingStatus(null)}>
+          <div className="status-viewer-header">
+            <div style={{ color: 'white', fontWeight: 600 }}>{viewingStatus.owner}</div>
+            <button type="button" style={{ marginLeft: 'auto', color: 'white' }} onClick={() => setViewingStatus(null)}><X size={24} /></button>
+          </div>
+          <div className="status-viewer-content" onClick={(e) => e.stopPropagation()}>
+            <div className="status-text-display" style={{ background: viewingStatus.items[0]?.bg || '#128C7E' }}>
+              {viewingStatus.items[0]?.content}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VOICE / VIDEO CALL OVERLAYS */}
+      {activeCall === 'incoming' && incomingCallData && (
+        <div className="incoming-call-banner">
+          <div className="caller-info">
+            <div className="caller-name">{incomingCallData.from}</div>
+            <div className="call-type-label">Incoming {incomingCallData.type} call</div>
+          </div>
+          <button type="button" className="call-reject-btn" onClick={() => endCall(true)}><PhoneOff size={20} /></button>
+          <button type="button" className="call-accept-btn" onClick={() => { stopRingtone(); initiateCall(incomingCallData.type || 'voice', true); }}><Phone size={20} /></button>
+        </div>
+      )}
+
+      {(activeCall === 'voice' || activeCall === 'video') && (
+        <div className={activeCall === 'video' ? 'video-call-overlay' : 'call-overlay'}>
+          {activeCall === 'video' && (
+            <>
+              <video autoPlay playsInline ref={remoteVideoRef} className="remote-video" />
+              <video autoPlay playsInline muted ref={localVideoRef} className="local-video-pip" />
+            </>
+          )}
+          <div style={{ textAlign: 'center', zIndex: 5 }}>
+            <div className="call-name">{activeChatId}</div>
+            <div className="call-status">
+              E2EE {activeCall} call • {String(Math.floor(callSeconds / 60)).padStart(2, '0')}:{String(callSeconds % 60).padStart(2, '0')}
+              {isScreenSharing ? ' • Screen Sharing' : ''}
+            </div>
+          </div>
+          <div className="call-controls" style={{ zIndex: 5 }}>
+            <button type="button" className={`call-ctrl-btn ${isMuted ? 'active' : ''}`} onClick={() => setIsMuted((v) => !v)}>
+              {isMuted ? <MicOff size={22} /> : <Mic size={22} />}
+            </button>
+            {activeCall === 'video' && (
+              <>
+                <button type="button" className={`call-ctrl-btn ${isCameraOff ? 'active' : ''}`} onClick={() => setIsCameraOff((v) => !v)}>
+                  {isCameraOff ? <VideoOff size={22} /> : <Video size={22} />}
+                </button>
+                <button type="button" className={`call-ctrl-btn ${isScreenSharing ? 'active' : ''}`} onClick={toggleScreenShare} title="Share Screen">
+                  <MonitorUp size={22} />
+                </button>
+              </>
+            )}
+            <button type="button" className="call-end-btn" onClick={() => endCall(true)}><PhoneOff size={24} /></button>
+            <button type="button" className="call-ctrl-btn" onClick={() => { if (remoteAudioRef.current) remoteAudioRef.current.volume = remoteAudioRef.current.volume > 0 ? 0 : 1; }}>
+              <Volume2 size={22} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODALS */}
+      {showModal && (
+        <div className="modal-overlay" onClick={() => setShowModal(null)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            {showModal === 'newChat' && (
+              <>
+                <div className="modal-header">
+                  <h3>New Conversation</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <form className="modal-body" onSubmit={handleCreateChat}>
+                  <select aria-label="Conversation type" className="modal-input" value={newChatType} onChange={(e) => setNewChatType(e.target.value)}>
+                    <option value="direct">1:1 Encrypted Chat</option>
+                    <option value="group">Group Chat</option>
+                    <option value="channel">Broadcast Channel (Masjid / Org)</option>
+                    <option value="community">Community Hub</option>
+                    <option value="secret">Secret Chat (60s Self-Destruct)</option>
+                  </select>
+                  <input
+                    aria-label="Conversation name"
+                    className="modal-input"
+                    placeholder="Contact email/phone or Group/Channel name"
+                    value={newChatName}
+                    onChange={(e) => setNewChatName(e.target.value)}
+                    required
+                  />
+                  <button type="submit" className="modal-btn" style={{ width: '100%' }}>Create &amp; Open</button>
+                </form>
+              </>
+            )}
+
+            {showModal === 'safety' && (
+              <>
+                <div className="modal-header">
+                  <h3>Verify Safety Number</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <div className="modal-body" data-testid="safety-number-modal">
+                  <p style={{ fontSize: '0.86rem', color: '#475569' }}>
+                    Compare this 60-digit security number with <strong>{activeChatId}</strong> to confirm your chat is completely private.
+                  </p>
+                  <div className="safety-grid" data-testid="safety-number-digits">
+                    {safetyNumber.split(' ').map((chunk, i) => <span key={i}>{chunk}</span>)}
+                  </div>
+                  <div style={{ marginTop: 10 }}>
+                    <label style={{ fontSize: '0.82rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>Disappearing Messages Timer</label>
+                    <select
+                      aria-label="Disappearing timer"
+                      className="modal-input"
+                      value={disappearingSecs}
+                      onChange={(e) => setDisappearingSecs(Number(e.target.value))}
+                    >
+                      <option value={0}>Off</option>
+                      <option value={5}>5 Seconds (Secret Mode)</option>
+                      <option value={60}>1 Minute</option>
+                      <option value={86400}>24 Hours</option>
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {showModal === 'poll' && (
+              <>
+                <div className="modal-header">
+                  <h3>Create In-Chat Poll</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <div className="modal-body">
+                  <input
+                    aria-label="Poll question"
+                    className="modal-input"
+                    placeholder="Question (e.g. Best time for Halaqah?)"
+                    value={pollQuestion}
+                    onChange={(e) => setPollQuestion(e.target.value)}
+                  />
+                  <textarea
+                    aria-label="Poll options"
+                    className="modal-input"
+                    rows={4}
+                    value={pollOptionsText}
+                    onChange={(e) => setPollOptionsText(e.target.value)}
+                    placeholder="One option per line"
+                  />
+                  <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={handleCreatePoll}>Send Poll</button>
+                </div>
+              </>
+            )}
+
+            {showModal === 'profile' && (
+              <>
+                <div className="modal-header">
+                  <h3>Profile, Privacy &amp; 2FA Settings</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <div className="modal-body">
+                  <input type="file" ref={profilePicInputRef} style={{ display: 'none' }} accept="image/*" onChange={handleFileUpload} />
+                  <input className="modal-input" placeholder="Display Name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
+                  <input className="modal-input" placeholder="About" value={profile.about} onChange={(e) => setProfile({ ...profile, about: e.target.value })} />
+                  <select className="modal-input" value={profile.theme} onChange={(e) => setProfile({ ...profile, theme: e.target.value })}>
+                    <option value="light">Light Theme</option>
+                    <option value="dark">Dark Theme</option>
+                  </select>
+                  <select aria-label="Last Seen Privacy" className="modal-input" value={profile.lastSeenPrivacy} onChange={(e) => setProfile({ ...profile, lastSeenPrivacy: e.target.value })}>
+                    <option value="everyone">Last Seen: Everyone</option>
+                    <option value="contacts">Last Seen: My Contacts</option>
+                    <option value="nobody">Last Seen: Nobody</option>
+                  </select>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem' }}>
+                    <input type="checkbox" checked={profile.readReceipts} onChange={(e) => setProfile({ ...profile, readReceipts: e.target.checked })} />
+                    Send Read Receipts (Blue Ticks)
+                  </label>
+                  <input
+                    aria-label="Two-Step Verification PIN"
+                    type="password"
+                    maxLength={6}
+                    className="modal-input"
+                    placeholder="Optional 6-digit 2FA Lock PIN"
+                    value={profile.twoFaPin}
+                    onChange={(e) => setProfile({ ...profile, twoFaPin: e.target.value.replace(/\D/g, '') })}
+                  />
+                  {profile.twoFaPin && (
+                    <button type="button" className="btn-secondary" onClick={() => { setShowModal(null); setIsLockedBy2FA(true); }}>
+                      Lock Workspace Now (Test 2FA)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="open-permissions-from-settings"
+                    className="btn-secondary"
+                    style={{ color: '#022c22', borderColor: '#059669', background: '#ecfdf5' }}
+                    onClick={() => { setShowModal(null); setShowPermissionsWizard(true); }}
+                  >
+                    Manage App Permissions (Mic, Camera, Alerts)
+                  </button>
+                  <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={handleSaveProfile}>Save Settings</button>
+
+                  <div style={{ borderTop: '1px solid #e2e8f0', marginTop: 4, paddingTop: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.86rem', color: '#022c22', marginBottom: 4 }}>
+                      <LifeBuoy size={14} /> Community Safety &amp; Moderation
+                    </div>
+                    <p style={{ fontSize: '0.76rem', color: '#64748b', margin: '0 0 6px', lineHeight: 1.45 }}>
+                      Use the flag on any message to report abuse. Blocked senders are hidden from you.
+                      Reports are reviewed by SBF Consultancy (Pvt.) Ltd. moderation within 24 hours.
+                    </p>
+                    {blockedUsers.length > 0 && (
+                      <div style={{ marginBottom: 8 }} data-testid="blocked-users-list">
+                        <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                          Blocked accounts ({blockedUsers.length})
+                        </div>
+                        {blockedUsers.map((id) => (
+                          <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', marginBottom: 4 }}>
+                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', color: '#475569' }}>{id}</span>
+                            <button type="button" className="msg-mini-btn" onClick={() => handleToggleBlock(id, '')}>Unblock</button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: '0.76rem', marginBottom: 8 }}>
+                      <Link to="/legal/acceptable-use" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>Community Guidelines</Link>
+                      <Link to="/legal/terms" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>Terms</Link>
+                      <Link to="/legal/privacy" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>Privacy Policy</Link>
+                      <Link to="/legal/ai-policy" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>AI Policy</Link>
+                    </div>
+                    <a
+                      href="mailto:saad@sbf-consultancy.net?subject=Ummah%20Sync%20Safety%20Report"
+                      style={{ display: 'block', fontSize: '0.76rem', color: '#075E54', fontWeight: 600, marginBottom: 10 }}
+                    >
+                      Contact the Safety Team
+                    </a>
+                    <button
+                      type="button"
+                      data-testid="delete-account-btn"
+                      onClick={() => { setDeleteError(''); setShowModal('deleteAccount'); }}
+                      style={{ width: '100%', padding: '0.65rem', background: '#fff', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Delete Account &amp; Data
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {showModal === 'zakat' && (
+              <>
+                <div className="modal-header">
+                  <h3>Zakat Calculator &amp; Contribution</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <div className="modal-body">
+                  <p style={{ fontSize: '0.88rem', color: '#475569' }}>Calculate 2.5% annual Zakat and coordinate verified Ummah initiatives.</p>
+                  <input type="number" className="modal-input" placeholder="Amount (USD)" />
+                  <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={() => setShowModal(null)}>Close</button>
+                </div>
+              </>
+            )}
+
+            {showModal === 'consult' && (
+              <>
+                <div className="modal-header">
+                  <h3>Consult SBF Consultancy (Pvt.) Ltd.</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <div className="modal-body">
+                  <p style={{ fontSize: '0.88rem', color: '#475569' }}>Enterprise white-label &amp; Shariah-compliant communication strategy.</p>
+                  <textarea className="modal-input" rows={4} placeholder="Describe your inquiry..." />
+                  <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={() => setShowModal(null)}>Submit Request</button>
+                </div>
+              </>
+            )}
+
+            {showModal === 'report' && (
+              <>
+                <div className="modal-header">
+                  <h3>Report Message</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <div className="modal-body">
+                  {reportFeedback ? (
+                    <>
+                      <p data-testid="report-feedback" style={{ fontSize: '0.88rem', color: '#065f46', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '0.7rem', borderRadius: 8 }}>
+                        {reportFeedback}
+                      </p>
+                      <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={() => setShowModal(null)}>Close</button>
+                    </>
+                  ) : (
+                    <>
+                      <p style={{ fontSize: '0.84rem', color: '#475569', margin: 0 }}>
+                        Report this message to the SBF Consultancy moderation team. The message will be hidden from your view immediately.
+                      </p>
+                      <select
+                        aria-label="Report reason"
+                        className="modal-input"
+                        value={reportReason}
+                        onChange={(e) => setReportReason(e.target.value)}
+                      >
+                        <option>Harassment or abuse</option>
+                        <option>Spam or scam</option>
+                        <option>Hate speech or threats</option>
+                        <option>Sexual or inappropriate content</option>
+                        <option>Misinformation</option>
+                        <option>Other</option>
+                      </select>
+                      <textarea
+                        aria-label="Report details"
+                        className="modal-input"
+                        rows={3}
+                        placeholder="Optional details for the moderation team..."
+                        value={reportDetails}
+                        onChange={(e) => setReportDetails(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="modal-btn"
+                        data-testid="submit-report-btn"
+                        style={{ width: '100%' }}
+                        onClick={handleSubmitReport}
+                      >
+                        Submit Report
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ width: '100%', marginTop: 8 }}
+                        onClick={() => setShowModal(null)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+
+            {showModal === 'deleteAccount' && (
+              <>
+                <div className="modal-header">
+                  <h3>Delete Account &amp; Data</h3>
+                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                </div>
+                <div className="modal-body">
+                  <p style={{ fontSize: '0.86rem', color: '#475569', margin: 0 }}>
+                    This permanently deletes your Ummah Sync profile and your messages. This action cannot be undone.
+                  </p>
+                  {deleteError && (
+                    <div data-testid="delete-account-error" style={{ backgroundColor: '#FEE2E2', color: '#B91C1C', padding: '0.7rem', borderRadius: 8, fontSize: '0.82rem' }}>
+                      {deleteError}
+                    </div>
+                  )}
+                  {!isDemo && (
+                    <p style={{ fontSize: '0.76rem', color: '#64748b', margin: 0 }}>
+                      For your security, you may be asked to sign in again before deletion.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="modal-btn"
+                    data-testid="confirm-delete-account-btn"
+                    disabled={deletingAccount}
+                    style={{ width: '100%', backgroundColor: '#b91c1c' }}
+                    onClick={handleDeleteAccount}
+                  >
+                    {deletingAccount ? 'Deleting...' : 'Delete Permanently'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%', marginTop: 8 }}
+                    disabled={deletingAccount}
+                    onClick={() => setShowModal(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <PermissionsWizard
+        open={showPermissionsWizard}
+        onClose={() => setShowPermissionsWizard(false)}
+      />
+
+      <audio ref={remoteAudioRef} autoPlay playsInline />
+    </div>
+  );
+}

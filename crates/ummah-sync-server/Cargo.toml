@@ -1,0 +1,14 @@
+[package]
+name = "ummah-sync-server"
+version = "1.0.0"
+edition = "2021"
+description = "High-throughput Rust/Axum WebSocket Signaling & Pak-LLM AI Gateway for Ummah Sync — SBF Consultancy (Pvt.) Ltd."
+
+[dependencies]
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["cors"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+futures-util = "0.3"

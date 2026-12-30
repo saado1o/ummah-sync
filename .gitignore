@@ -33,3 +33,25 @@ backend/uploads
 *.pem
 .vite-plugin-mkcert
 .vercel
+
+# Rust, Playwright & Native Build Artifacts
+crates/target/
+src-tauri/target/
+test-results/
+playwright-report/
+.vercel
+
+# Signing and store credentials (never commit)
+android/key.properties
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+*.pem
+!crates/**/*.pem
+
+# Build logs & local store assets
+tauri-build.log
+store/tmp-*
+

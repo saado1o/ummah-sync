@@ -8,4 +8,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # Note: Set GEMINI_API_KEY in the Render dashboard manually for security
+      - key: PAK_LLM_BASE_URL
+        value: https://pak-llm.com
+      - key: PAK_LLM_MODEL
+        value: pak-llm-v3-ummah
+      # Set PAK_LLM_API_KEY and PAK_LLM_WEBHOOK_SECRET in Render dashboard secrets

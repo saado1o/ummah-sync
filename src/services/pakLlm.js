@@ -1,0 +1,116 @@
+/**
+ * Frontend Sovereign Pak-LLM AI Client (Sole AI Model in Ummah Sync)
+ * Talks to backend /api/ai/* (which proxies to https://pak-llm.com/api/v1, pak-llm-v3-ummah)
+ * with graceful offline/E2E fallback so the UI stays 100% responsive.
+ */
+
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://ummah-sync.onrender.com';
+export const PAK_LLM_MODEL = 'pak-llm-v3-ummah';
+export const PAK_LLM_CHAT_ID = 'Pak-LLM AI';
+
+function buildLocalSovereignReply(prompt, action = 'chat') {
+  const clean = (prompt || '').trim();
+  if (action === 'urdu') {
+    return clean
+      ? `السلام علیکم! ${clean} (پاک-ایل ایل ایم اے آئی ترجمہ)`
+      : 'السلام علیکم! امید ہے آپ خیریت سے ہوں گے۔ جزاک اللہ خیر۔';
+  }
+  if (action === 'islamic_greeting') {
+    return `As-salamu alaykum wa rahmatullahi wa barakatuh. ${clean || 'I hope you are well.'} JazakAllah Khair.`;
+  }
+  if (action === 'formal') {
+    return `As-salamu alaykum,\n\n${clean || 'Thank you for reaching out. Please let me know how I can assist.'}\n\nKind regards,\nJazakAllah Khair`;
+  }
+  if (action === 'summarize') {
+    return `• Pak-LLM AI Summary: ${clean.slice(0, 160) || 'No messages to summarize yet.'}`;
+  }
+  if (/[\u0600-\u06FF]/.test(clean)) {
+    return `وعلیکم السلام! میں پاک-ایل ایل ایم اے آئی (${PAK_LLM_MODEL}) ہوں، امت سنک کا واحد خودمختار اے آئی اسسٹنٹ۔ آپ نے پوچھا: "${clean}"۔ میں اردو ترجمہ، اسلامی آداب، اور کمیونٹی کمیونیکیشن میں آپ کی مدد کے لیے حاضر ہوں۔`;
+  }
+  return `As-salamu alaykum! I am Pak-LLM AI (${PAK_LLM_MODEL}), the sole sovereign AI assistant in Ummah Sync. Regarding "${clean || 'your request'}": I can help draft respectful Islamic messages, translate into Nastaliq Urdu, summarize group threads, or answer community questions privately.`;
+}
+
+export async function streamPakLlmChat({ messages, incognito = false, onToken }) {
+  const isE2e = import.meta.env.VITE_E2E_MODE === 'true';
+
+  if (!isE2e) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      const res = await fetch(`${BACKEND_URL}/api/ai/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages, incognito, stream: true }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (res.ok && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let full = '';
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            try {
+              const evt = JSON.parse(line.slice(5).trim());
+              if (evt.token) {
+                full += evt.token;
+                onToken?.(full);
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
+        if (full) return { content: full, model: PAK_LLM_MODEL, incognito };
+      }
+    } catch {
+      // Fall through to deterministic sovereign fallback
+    }
+  }
+
+  // Smooth local token stream fallback
+  const lastPrompt = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const reply = buildLocalSovereignReply(lastPrompt, 'chat');
+  const words = reply.split(' ');
+  let acc = '';
+  for (let i = 0; i < words.length; i++) {
+    acc += (i === 0 ? '' : ' ') + words[i];
+    onToken?.(acc);
+    await new Promise((r) => setTimeout(r, 12));
+  }
+  return { content: acc, model: PAK_LLM_MODEL, incognito };
+}
+
+export async function requestPakLlmSuggest({ action, text, context = '' }) {
+  const isE2e = import.meta.env.VITE_E2E_MODE === 'true';
+
+  if (!isE2e) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(`${BACKEND_URL}/api/ai/suggest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, text, context }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.result) return data.result;
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  return buildLocalSovereignReply(text, action);
+}

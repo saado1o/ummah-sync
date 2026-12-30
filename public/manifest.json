@@ -1,20 +1,26 @@
 {
-    "name": "ummah-sync",
-    "short_name": "ummah-sync",
-    "start_url": "/",
-    "display": "standalone",
-    "background_color": "#075E54",
-    "theme_color": "#075E54",
-    "icons": [
-        {
-            "src": "logo.png",
-            "sizes": "192x192",
-            "type": "image/png"
-        },
-        {
-            "src": "logo.png",
-            "sizes": "512x512",
-            "type": "image/png"
-        }
-    ]
+  "name": "Ummah Sync — Shariah-Compliant Private Messaging",
+  "short_name": "Ummah Sync",
+  "description": "Rust-accelerated, end-to-end encrypted messaging powered solely by Pak-LLM AI. A project of SBF Consultancy (Pvt.) Ltd.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#075E54",
+  "theme_color": "#075E54",
+  "orientation": "portrait-primary",
+  "categories": ["communication", "social", "productivity"],
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "ummah-sync-wasm",
+    "ummah-sync-server",
+]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
