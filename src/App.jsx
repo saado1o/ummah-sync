@@ -27,6 +27,18 @@ import ChatApp from './components/chat/ChatApp';
 import { auth } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 
+function isNativeShell() {
+  if (typeof window === 'undefined') return false;
+  const protocol = window.location?.protocol;
+  return Boolean(
+    window.Capacitor?.isNativePlatform?.() ||
+    window.__TAURI_INTERNALS__ ||
+    protocol === 'capacitor:' ||
+    protocol === 'tauri:' ||
+    protocol === 'ionic:'
+  );
+}
+
 function App() {
   const [user, setUser] = useState(null);
   const [demoUser, setDemoUser] = useState(null);
@@ -53,7 +65,7 @@ function App() {
   return (
     <Routes>
       <Route element={<LandingLayout />}>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={isNativeShell() ? <Navigate to="/app" replace /> : <Home />} />
         <Route path="/features" element={<Features />} />
         <Route path="/tech" element={<TechStack />} />
         <Route path="/security" element={<Security />} />
