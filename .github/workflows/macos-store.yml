@@ -92,7 +92,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string 'public.app-category.social-networking'" "$PLIST" 2>/dev/null || true
           cp "$HOME/Library/MobileDevice/Provisioning Profiles/ummah-sync-macos.mobileprovision" "$APP/Contents/embedded.provisionprofile"
           security find-identity -v build.keychain > /tmp/identities.txt
-          APP_IDENTITY=$(awk -F'"' '/"Apple Distribution:/ {print $2; exit}' /tmp/identities.txt)
+          APP_IDENTITY=$(awk -F'"' '/"(Apple Distribution|3rd Party Mac Developer Application):/ {print $2; exit}' /tmp/identities.txt)
           INST_IDENTITY=$(awk -F'"' '/"3rd Party Mac Developer Installer:/ {print $2; exit}' /tmp/identities.txt)
           test -n "$APP_IDENTITY"
           test -n "$INST_IDENTITY"
