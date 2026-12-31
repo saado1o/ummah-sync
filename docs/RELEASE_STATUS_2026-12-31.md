@@ -5,7 +5,7 @@
 | Store | Product | Status | Next action |
 |---|---|---|---|
 | Apple App Store (iOS) | `space.ummahsync.app` (app id `6854240091`) | **Waiting for Review** — submitted 2026-12-31 02:06 UTC (build 11, version 1.0) | Wait for Apple review (typically 24–48 h). |
-| Mac App Store (macOS) | `space.ummahsync.app` (app id `6854240091`) | Build running / submitting | Wait for macOS build + App Store processing, attach build, submit for review. |
+| Mac App Store (macOS) | `space.ummahsync.app` (app id `6854240091`) | **Waiting for Review** — submitted 2026-12-31 03:46 UTC (build 12, version 1.0, arm64/macOS 13+) | Wait for Apple review (typically 24–48 h). |
 | Microsoft Store | `9PLLK7HGTDHM` (Submission `1152921505702895495`) | **Pre-processing** | Microsoft certification queue; monitor Partner Center. |
 | Google Play | `space.ummahsync.app` (app id `4973854525258533460`) | **In review** — all 12 changes submitted 2026-12-31 00:16 UTC | Wait for Play review (typically ≤7 days for new apps). |
 
@@ -21,7 +21,8 @@
 - Age rating declaration (2026 questionnaire): Messaging and Chat, User-Generated Content, Social Media = yes; Social Media Age Restricted / Age Assurance / Advertising / Gambling / Dating / Location / Web Access = no; all content descriptors NONE; override NONE.
 - App Privacy: **Published** — 7 data types (Name, Email Address, Phone Number, Photos or Videos, Audio Data, Other User Content, User ID), all used for App Functionality, linked to user's identity, not used for tracking. Full JSON in `store-assets/app_privacy_details.json`.
 - App Review information (iOS + macOS): demo account `appreview@ummah-sync.space` / `UmmahSync#Review2026`, contact Saad Bin Farrukh (+92-345-3204802, saad@sbf-consultancy.net), notes describing permissions, no IAP/ads/analytics, account deletion path.
-- Export compliance: `ITSAppUsesNonExemptEncryption=false` in Info.plist; iOS build 11 accepted as VALID with `usesNonExemptEncryption=false`.
+- Export compliance: `ITSAppUsesNonExemptEncryption=false` in Info.plist for iOS; iOS build 11 VALID with `usesNonExemptEncryption=false`; macOS build 12 VALID with encryption declaration set to false via ASC API.
+- Review submissions: iOS submission `da942ce8-1360-4aac-84e4-86e5b213fd40` (WAITING_FOR_REVIEW, submitted 2026-12-31 02:06 UTC); macOS submission `81830b1d-6386-4d68-a9a6-d71652244010` (WAITING_FOR_REVIEW, submitted 2026-12-31 03:46 UTC). China mainland excluded from availability to clear Apple's Security Assessment / AIGC compliance blockers.
 
 ## CI / signing notes (Apple)
 
