@@ -73,8 +73,7 @@ jobs:
       - name: Build universal macOS app
         run: |
           set -euo pipefail
-          export APPLE_SIGNING_IDENTITY="Apple Distribution"
-          npx tauri build --target universal-apple-darwin --bundles app \
+          npx tauri build --target universal-apple-darwin --bundles app --no-sign \
             --config '{"version":"'"$MACOS_MARKETING_VERSION"'"}' 2>&1 | tee build-macos.log
 
       - name: Sign, embed profile and package for Mac App Store
