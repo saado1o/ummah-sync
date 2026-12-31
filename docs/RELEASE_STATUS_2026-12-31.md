@@ -39,7 +39,7 @@
 - Google-only accounts confirm with a fresh Google popup before **Delete Account & Data** so Firebase accepts the deletion and no data is removed if the popup is cancelled.
 - Firebase project `ummahsync-7a601`: Google provider enabled, authorised domains include `ummah-sync.space`, `localhost`, `*.firebaseapp.com`, `*.web.app`; account linking for matching emails is on.
 - Verified live at `https://ummah-sync.space/app`: Google button visible, popup opens Google OAuth with Firebase client ID and redirect URI, cancelling shows a friendly message, zero console errors; full Playwright suite **64 passed**.
-- 1.0.0 native store binaries (iOS/macOS/Android) were built/submitted before this change and ship with Email + Phone + PIN. Google sign-in on native shells (plus Sign in with Apple for App Store guideline 4.8 parity) is planned for 1.0.1.
+- iOS build 11 and the Android AAB (versionCode 1) were built before this change and ship with Email + Phone + PIN only. macOS build 12 was built after it, so the Mac app renders the Google button from the bundled web assets (pop-up behaviour in the WKWebView shell still needs a device test). Full native Google Sign-In on iOS/Android plus Sign in with Apple for App Store guideline 4.8 parity is planned for 1.0.1.
 
 ## Follow-ups
 
