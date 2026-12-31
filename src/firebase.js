@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { initializeAuth, browserLocalPersistence, browserSessionPersistence } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
@@ -18,7 +18,12 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 
 // Initialize Firebase services
-export const auth = getAuth(app);
+// Use localStorage/sessionStorage auth persistence only. The default IndexedDB
+// persistence can hang auth initialization inside iOS WKWebView (Capacitor),
+// leaving onAuthStateChanged silent and the app stuck on its loading screen.
+export const auth = initializeAuth(app, {
+    persistence: [browserLocalPersistence, browserSessionPersistence],
+});
 export const db = getFirestore(app);
 export const storage = getStorage(app);
 // Analytics is intentionally not initialized: Ummah Sync does not ship
