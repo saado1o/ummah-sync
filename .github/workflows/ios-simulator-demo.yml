@@ -48,9 +48,16 @@ jobs:
           npm run build
           npx cap sync ios
 
+      - name: Restore simulator build cache
+        uses: actions/cache@v4
+        with:
+          path: build/ios-sim
+          key: ios-sim-${{ hashFiles('package-lock.json', 'ios/App/App.xcodeproj/project.pbxproj') }}
+
       - name: Boot iPhone simulator and build app
         run: |
           set -euo pipefail
+          mkdir -p build/demo
           UDID=$(xcrun simctl list devices available | grep -E '^\s+iPhone' | head -n 1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
           echo "Simulator UDID: $UDID"
           xcrun simctl list devices available | grep -E 'iPhone' | head -n 5
@@ -67,7 +74,9 @@ jobs:
           echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
           xcrun simctl install "$UDID" "$APP_PATH"
           xcrun simctl launch "$UDID" space.ummahsync.app || true
-          sleep 4
+          sleep 8
+          xcrun simctl io "$UDID" screenshot build/demo/launch.png || true
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "App" OR process == "SpringBoard"' --style compact 2>/dev/null | tail -n 80 > build/demo/sim-log.txt || true
 
       - name: Install Maestro
         run: |
@@ -205,15 +214,16 @@ jobs:
           maestro test review-demo-flow.yaml > build/demo/maestro.log 2>&1
           MAESTRO_RC=$?
           sleep 3
-          kill -INT "$REC_PID" 2>/dev/null || true
+          pkill -INT -f "simctl io" 2>/dev/null || kill -INT "$REC_PID" 2>/dev/null || true
+          sleep 5
+          pkill -TERM -f "simctl io" 2>/dev/null || true
           wait "$REC_PID" 2>/dev/null || true
-          tail -n 80 build/demo/maestro.log || true
+          xcrun simctl io "$UDID" screenshot build/demo/end.png || true
+          cat build/demo/record.log || true
+          mkdir -p build/demo/maestro-tests
+          cp -R "$HOME/.maestro/tests/." build/demo/maestro-tests/ 2>/dev/null || true
+          tail -n 100 build/demo/maestro.log || true
           ls -la build/demo
-          python3 - <<'PY'
-          import json, subprocess, sys
-          p = subprocess.run(['xcrun','simctl','list','devices','available','-j'], capture_output=True, text=True)
-          # best-effort hierarchy dump for debugging
-          PY
           exit $MAESTRO_RC
 
       - name: Upload demo artifacts
