@@ -149,17 +149,14 @@ jobs:
           - inputText: ${PASSWORD}
           - tapOn: "Create Your Ummah Sync Account"
           - tapOn: "Register with Email"
-          - waitForAnimationToEnd:
-              timeout: 15000
-          - runFlow:
-              when:
-                visible: "App Permissions Setup"
-              commands:
-                - takeScreenshot: 02-onboarding-permissions
-                - tapOn: "Continue to Ummah Sync"
+          - extendedWaitUntil:
+              visible: "App Permissions Setup"
+              timeout: 30000
+          - takeScreenshot: 02-onboarding-permissions
+          - tapOn: "Continue to Ummah Sync"
           - extendedWaitUntil:
               visible: "SBF Global Team"
-              timeout: 45000
+              timeout: 30000
           - takeScreenshot: 03-chat-list
           - tapOn:
               text: "SBF Global Team"
@@ -245,19 +242,30 @@ jobs:
         run: |
           set -uo pipefail
           export PATH="$HOME/.maestro/bin:$PATH"
-          mkdir -p build/demo
-          xcrun simctl io "$UDID" recordVideo --codec=h264 --force build/demo/ummah-sync-ios-review-demo.mp4 > build/demo/record.log 2>&1 &
-          REC_PID=$!
-          sleep 3
-          maestro test review-demo-flow.yaml > build/demo/maestro.log 2>&1
+          mkdir -p build/demo/maestro-output
+          # Start recordVideo from Python with SIGINT reset to default so the
+          # backgrounded process can be stopped gracefully and finalize the MP4.
+          python3 - "$UDID" build/demo/ummah-sync-ios-review-demo.mp4 <<'PY' &
+          import subprocess, sys, signal
+          udid, out = sys.argv[1], sys.argv[2]
+          log = open('build/demo/record.log', 'w')
+          def reset_signals():
+              signal.signal(signal.SIGINT, signal.SIG_DFL)
+              signal.signal(signal.SIGTERM, signal.SIG_DFL)
+          p = subprocess.Popen(['xcrun', 'simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', out], stdout=log, stderr=subprocess.STDOUT, preexec_fn=reset_signals)
+          open('build/demo/rec.pid', 'w').write(str(p.pid))
+          rc = p.wait()
+          log.close()
+          sys.exit(rc)
+          PY
+          REC_WRAPPER=$!
+          sleep 4
+          maestro test review-demo-flow.yaml --test-output-dir build/demo/maestro-output > build/demo/maestro.log 2>&1
           MAESTRO_RC=$?
-          sleep 3
-          # Finalize the MP4 cleanly: send SIGINT to recordVideo (and any child), then wait.
-          kill -INT "$REC_PID" 2>/dev/null || true
-          for p in $(pgrep -P "$REC_PID" 2>/dev/null || true); do kill -INT "$p" 2>/dev/null || true; done
-          for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$REC_PID" 2>/dev/null || break; sleep 1; done
-          kill -TERM "$REC_PID" 2>/dev/null || true
-          wait "$REC_PID" 2>/dev/null || true
+          sleep 2
+          if [ -f build/demo/rec.pid ]; then kill -INT "$(cat build/demo/rec.pid)" 2>/dev/null || true; fi
+          for i in $(seq 1 20); do [ -s build/demo/ummah-sync-ios-review-demo.mp4 ] && break; sleep 1; done
+          wait "$REC_WRAPPER" 2>/dev/null || true
           xcrun simctl io "$UDID" screenshot build/demo/end.png || true
           cat build/demo/record.log || true
           mkdir -p build/demo/maestro-tests
