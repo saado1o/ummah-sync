@@ -12,7 +12,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 75
     env:
-      APP_COMMIT: "cf6d0e0b0470c2f826acc483ef17fd12bc46697c"
+      APP_COMMIT: "633ba905e198f8aa8c369e8e12f6851ff4d8580b"
       DEMO_EMAIL: "iosdemo-${{ github.run_id }}@ummah-sync.space"
       DEMO_PASSWORD: "ReviewDemo#2026"
     steps:
