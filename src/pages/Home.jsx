@@ -2,9 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck, Lock, Globe, Sparkles, Zap, Smartphone,
-  CheckCheck, Radio, ArrowRight,
+  CheckCheck, Radio, ArrowRight, HelpCircle, ChevronRight,
 } from 'lucide-react';
 import BrandLogo from '../components/BrandLogo';
+import { SITELINK_DESTINATIONS, PEOPLE_ALSO_ASK } from '../data/seoPaaData';
 
 const Home = () => {
   return (
@@ -134,6 +135,43 @@ const Home = () => {
               <h3>Clear, Honest Policies</h3>
               <p>We never sell your information, never show ads, and explain our privacy and safety rules in plain, straightforward language.</p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Quick Sitelinks & People Also Ask (SEO / AEO / GEO Rich Results) */}
+      <section className="paa-section" aria-label="People also ask" data-testid="home-paa-section">
+        <div className="container">
+          <div className="section-header">
+            <div className="legal-badge" style={{ margin: '0 auto 0.75rem' }}>
+              <HelpCircle size={15} />
+              <span>Quick Answers &amp; Popular Links</span>
+            </div>
+            <h2>People Also Ask About Ummah Sync</h2>
+            <p>
+              Clear, direct answers about private messaging, group calls, App-Lock, and built-in Pak-LLM AI.
+            </p>
+          </div>
+
+          <div className="paa-grid">
+            {PEOPLE_ALSO_ASK.map((item, idx) => (
+              <details key={item.q} className="paa-item" open={idx === 0}>
+                <summary>{item.q}</summary>
+                <p>{item.a}</p>
+              </details>
+            ))}
+          </div>
+
+          <div className="sitelinks-strip" aria-label="Popular Ummah Sync pages" data-testid="home-sitelinks-strip">
+            {SITELINK_DESTINATIONS.map((link) => (
+              <Link key={link.path} to={link.path} className="sitelink-card">
+                <div className="sitelink-card-title">
+                  <strong>{link.name}</strong>
+                  <ChevronRight size={16} />
+                </div>
+                <span>{link.description}</span>
+              </Link>
+            ))}
           </div>
         </div>
       </section>

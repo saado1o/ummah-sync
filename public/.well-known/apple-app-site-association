@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["TEAMID.space.ummahsync.app"],
+        "components": [
+          { "/": "/app/*", "comment": "Open Ummah Sync messaging workspace" },
+          { "/": "/c/*", "comment": "Open public Broadcast Channel preview" },
+          { "/": "/chat/*", "comment": "Open direct chat deep link (wa.me / t.me style)" },
+          { "/": "/channels", "comment": "Open public Channels directory" }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["TEAMID.space.ummahsync.app"]
+  }
+}

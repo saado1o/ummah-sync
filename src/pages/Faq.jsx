@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
+import { PEOPLE_ALSO_ASK } from '../data/seoPaaData';
 
 const FAQ_ITEMS = [
   {
@@ -50,16 +51,28 @@ const FAQ_ITEMS = [
   },
 ];
 
+const ALL_FAQ_ITEMS = [
+  ...PEOPLE_ALSO_ASK,
+  ...FAQ_ITEMS.filter((item) => !PEOPLE_ALSO_ASK.some((p) => p.q.toLowerCase() === item.q.toLowerCase())),
+];
+
 const CATEGORIES = ['All', 'General', 'Pak-LLM AI', 'Privacy & Safety', 'Channels & Communities', 'Calls & Voice Notes', 'Account & Safety'];
 
 const Faq = () => {
-  const [query, setQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState('All');
   const [openIdx, setOpenIdx] = useState(0);
 
+  useEffect(() => {
+    const qParam = searchParams.get('q') || '';
+    if (qParam) setQuery(qParam);
+  }, [searchParams]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return FAQ_ITEMS.filter((item) => {
+    return ALL_FAQ_ITEMS.filter((item) => {
       const catMatch = category === 'All' || item.category === category;
       const textMatch = !q || item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q);
       return catMatch && textMatch;

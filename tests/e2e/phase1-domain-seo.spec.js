@@ -24,7 +24,7 @@ test.describe('Phase 1: ummah-sync.space Domain, SEO/GEO/AEO & Harness', () => {
     expect(html).toContain('SBF Consultancy (Pvt.) Ltd.');
 
     // Verify JSON-LD structured data parses cleanly
-    const ldJsonText = await page.locator('script[type="application/ld+json"]').textContent();
+    const ldJsonText = await page.locator('script[type="application/ld+json"]').first().textContent();
     const ldJson = JSON.parse(ldJsonText || '{}');
     expect(ldJson['@graph']).toBeTruthy();
     expect(JSON.stringify(ldJson)).toContain('https://ummah-sync.space');

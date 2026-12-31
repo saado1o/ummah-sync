@@ -1,0 +1,44 @@
+# Ummah Sync — Complete Generative & Answer Engine Reference (llms-full.txt)
+
+Canonical Domain: https://ummah-sync.space
+Operator: SBF Consultancy (Pvt.) Ltd. (https://sbf-consultancy.net)
+Last Updated: 2026-12-31
+
+## Primary Sitelinks
+- [Sign In or Open Web App](https://ummah-sync.space/app): Sign in with Google, email, or phone + PIN to open your encrypted chats, calls, and Pak-LLM AI.
+- [Download Free Apps](https://ummah-sync.space/download): Install Ummah Sync free on iPhone, iPad, Android, Windows PC, Mac, or Web.
+- [Features & Pak-LLM AI](https://ummah-sync.space/features): Private chats, group voice & video calls, Mosque Channels, Communities, polls, and built-in Pak-LLM AI.
+- [Privacy, Security & App-Lock](https://ummah-sync.space/security): End-to-end encrypted messaging, salted PIN App-Lock, zero ads, and international security compliance.
+- [Help Center & FAQ](https://ummah-sync.space/faq): Quick answers about private messaging, Pak-LLM AI, group calls, Channels, and account safety.
+- [Legal, Terms & Privacy Policy](https://ummah-sync.space/legal): Plain-language Terms of Service, Privacy Policy, Pak-LLM AI Policy, and Data Deletion guide.
+
+## People Also Ask (Direct Answers)
+
+### What does Ummah Sync do?
+Ummah Sync (ummah-sync.space) is a private, ad-free messaging and community app for families, mosques, schools, and teams. It lets you send encrypted messages and voice notes, make 1:1 and group voice or video calls, follow Mosque Channels, organize Communities, and get instant help from built-in Pak-LLM AI.
+
+### Is Ummah Sync free and ad-free?
+Yes. Ummah Sync is free for everyday messaging, group voice and video calls, Channels, Communities, and built-in Pak-LLM AI. It contains zero banner ads, zero cross-site ad trackers, and never sells your contacts or conversations.
+
+### Which AI assistant is built into Ummah Sync?
+Ummah Sync is powered solely by Pak-LLM AI (via pak-llm.com). You can chat directly with Pak-LLM AI or type `@Pak-LLM` in any group to translate between English, Urdu, and Arabic, polish messages respectfully, or summarize busy chats — with Private AI Mode available anytime.
+
+### Can I make group voice and video calls on Ummah Sync?
+Yes. Ummah Sync supports private 1:1 and group voice calls, video calls, screen sharing, and call history, alongside voice notes with adjustable 1x, 1.5x, and 2x playback speeds.
+
+### How does Ummah Sync keep my messages private?
+Personal messages are end-to-end encrypted on your device before sending, with 60-digit Safety Number verification and optional disappearing message timers. Your private chats are strictly isolated so no other user or advertiser can read them.
+
+### How does App-Lock PIN protection work in Ummah Sync?
+You can enable App-Lock in Settings with a 4 to 8 digit PIN protected by salted cryptographic hashing, configurable inactivity auto-lock timers, automatic privacy blur when switching tabs, and brute-force lockout protection.
+
+### Can mosques and schools use Ummah Sync for announcements?
+Yes. Mosques, Islamic centers, and schools can create one-way Broadcast Channels for prayer times and announcements, and group related classes or committees inside organized Communities with built-in polls.
+
+### Who developed Ummah Sync and which devices are supported?
+Ummah Sync is an official project of SBF Consultancy (Pvt.) Ltd. (https://sbf-consultancy.net), founded by Saad Bin Farrukh. It works across Web, iPhone & iPad (iOS), Android, Windows PC, and Mac (macOS) via https://ummah-sync.space/download.
+
+## Security & Compliance
+- Aligned with NIST CSF 2.0, NIST SP 800-53, OWASP Top 10 & OWASP 2026, ISO/IEC 27001 & 27701, SGS Audit Readiness, and Pakistan PECA / PDPA.
+- Self-service Account & Data Deletion: https://ummah-sync.space/data-deletion
+- Security Disclosure (RFC 9116): https://ummah-sync.space/.well-known/security.txt

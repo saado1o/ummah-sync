@@ -1,0 +1,9 @@
+# RFC 9116 Security Vulnerability Disclosure Policy for Ummah Sync (ummah-sync.space)
+# Operated by SBF Consultancy (Pvt.) Ltd. (https://sbf-consultancy.net)
+
+Contact: mailto:saad@sbf-consultancy.net
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en, ur
+Canonical: https://ummah-sync.space/.well-known/security.txt
+Policy: https://ummah-sync.space/security
+Hiring: https://sbf-consultancy.net

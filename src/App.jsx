@@ -21,15 +21,32 @@ import AiPolicy from './pages/legal/AiPolicy';
 import IntellectualProperty from './pages/legal/IntellectualProperty';
 import LawEnforcement from './pages/legal/LawEnforcement';
 import DataDeletion from './pages/DataDeletion';
+import { ChannelsDirectory, ChannelPreviewPage, DirectChatLinkPage } from './pages/PublicChannelPreview';
 import Login from './components/auth/Login';
 import ChatApp from './components/chat/ChatApp';
+import AdminDashboard from './pages/admin/AdminDashboard';
+import SeoHead from './components/SeoHead';
 
 import { auth } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 
+function getLocalE2eUser() {
+  if (typeof window === 'undefined') return null;
+  const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  if (!isLocalHost && import.meta.env.VITE_E2E_MODE !== 'true') return null;
+  const params = new URLSearchParams(window.location.search);
+  const demoEmail = params.get('demoAdmin') || params.get('demoUser');
+  if (!demoEmail) return null;
+  return {
+    uid: `e2e-${demoEmail.replace(/[^a-z0-9]/gi, '-')}`,
+    email: demoEmail.trim().toLowerCase(),
+    displayName: demoEmail.split('@')[0],
+  };
+}
+
 function App() {
   const [user, setUser] = useState(null);
-  const [demoUser, setDemoUser] = useState(null);
+  const [demoUser, setDemoUser] = useState(() => getLocalE2eUser());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -70,21 +87,32 @@ function App() {
         <Route path="/legal/intellectual-property" element={<IntellectualProperty />} />
         <Route path="/legal/law-enforcement" element={<LawEnforcement />} />
         <Route path="/data-deletion" element={<DataDeletion />} />
+        <Route path="/channels" element={<ChannelsDirectory />} />
+        <Route path="/c/:slug" element={<ChannelPreviewPage />} />
+        <Route path="/chat/:handle" element={<DirectChatLinkPage />} />
       </Route>
 
       <Route
         path="/app"
         element={
-          activeUser ? (
-            <ChatApp
-              user={activeUser}
-              isDemo={Boolean(demoUser)}
-              onDemoLogout={() => setDemoUser(null)}
-            />
-          ) : (
-            <Login onDemoLogin={(u) => setDemoUser(u)} />
-          )
+          <>
+            <SeoHead />
+            {activeUser ? (
+              <ChatApp
+                user={activeUser}
+                isDemo={Boolean(demoUser)}
+                onDemoLogout={() => setDemoUser(null)}
+              />
+            ) : (
+              <Login onDemoLogin={(u) => setDemoUser(u)} />
+            )}
+          </>
         }
+      />
+
+      <Route
+        path="/admin"
+        element={<AdminDashboard user={activeUser} />}
       />
 
       <Route path="*" element={<Navigate to="/" />} />

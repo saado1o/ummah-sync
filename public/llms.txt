@@ -1,28 +1,36 @@
 # Ummah Sync
 
-> Ummah Sync (https://ummah-sync.space) is a private, ad-free messaging app for families, mosques, schools, and teams, with built-in Pak-LLM AI. Available on Web, iPhone, iPad, Android, Windows PC, and Mac.
+> Ummah Sync (https://ummah-sync.space) is a private, ad-free messaging app for families, mosques, schools, and teams, with built-in Pak-LLM AI. Available free on Web, iPhone, iPad, Android, Windows PC, and Mac.
 
 ## Overview
-Ummah Sync is an official project of **SBF Consultancy (Pvt.) Ltd.** (https://sbf-consultancy.net). It provides private encrypted messaging, voice and video calling, Channels, Communities, and helpful Pak-LLM AI assistance.
+Ummah Sync is an official project of **SBF Consultancy (Pvt.) Ltd.** (https://sbf-consultancy.net). It provides private encrypted messaging, 1:1 and group voice and video calls, voice notes, Mosque Channels, Communities, App-Lock PIN protection, and built-in Pak-LLM AI assistance.
 
-## Key Features
-- Private encrypted messaging with optional disappearing timers and PIN lock
-- Built-in Pak-LLM AI assistant for polite drafts, Urdu translation, and chat summaries
-- Mosque Channels, Communities, polls, voice notes, and clear voice/video calls
-- Free apps for iPhone, iPad, Android, Windows PC, Mac, and Web
+## Key Capabilities
+- Private end-to-end encrypted messaging with disappearing timers, safety number verification, and App-Lock PIN with auto-lock
+- Built-in Pak-LLM AI assistant (sole AI model) for polite drafts, natural Urdu & English translation, and chat summaries, with Private AI Mode
+- 1:1 and group voice calls, video calls, screen sharing, voice notes, polls, and 24-hour status updates
+- Free apps for Web, iPhone & iPad (iOS), Android, Windows PC, and Mac (macOS)
+- Zero ads, zero cross-site tracking cookies, and full user-controlled account & data deletion
 
-## Operator
-Ummah Sync is operated by **SBF Consultancy (Pvt.) Ltd.**
+## Operator & Official Links
+- Operator: **SBF Consultancy (Pvt.) Ltd.**
 - Website: https://sbf-consultancy.net
 - Contact: saad@sbf-consultancy.net
+- Extended Reference: https://ummah-sync.space/llms-full.txt
+- Security Disclosure: https://ummah-sync.space/.well-known/security.txt
 
 ## Public Pages
 - Home: https://ummah-sync.space/
+- Public Channels Directory: https://ummah-sync.space/channels
+- Masjid Announcements Channel: https://ummah-sync.space/c/masjid-announcements
+- Ummah Study Hub Channel: https://ummah-sync.space/c/ummah-study-hub
+- Official Updates Channel: https://ummah-sync.space/c/sbf-updates
 - Features: https://ummah-sync.space/features
 - Download: https://ummah-sync.space/download
 - Privacy & Safety: https://ummah-sync.space/security
 - Help & FAQ: https://ummah-sync.space/faq
 - How It Works: https://ummah-sync.space/tech
+- Data Deletion: https://ummah-sync.space/data-deletion
 - Legal Hub: https://ummah-sync.space/legal
 - Contact: https://ummah-sync.space/contact
 - Web App: https://ummah-sync.space/app

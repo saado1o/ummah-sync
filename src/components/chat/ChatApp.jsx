@@ -40,6 +40,21 @@ import {
 import { initRustWasm, searchMessagesFast } from '../../services/rustEngine';
 import PermissionsWizard from '../permissions/PermissionsWizard';
 import { hasCompletedPermissionOnboarding } from '../../services/permissions';
+import AppLockScreen from '../security/AppLockScreen';
+import {
+  AUTO_LOCK_OPTIONS,
+  getAppLockConfig,
+  configureAppLockPin,
+  saveAppLockConfig,
+} from '../../services/appLock';
+import {
+  getTelemetryConsent,
+  setTelemetryConsent,
+  trackTelemetryEvent,
+} from '../../services/telemetry';
+import { isAllowlistedAdmin } from '../../services/adminService';
+
+const BLOCKED_UPLOAD_EXTS = new Set(['html', 'htm', 'svg', 'js', 'mjs', 'cjs', 'exe', 'bat', 'cmd', 'ps1', 'sh', 'php']);
 
 const SIGNALING_URL = (import.meta.env.VITE_SIGNALING_URL || 'https://ummah-sync.onrender.com').replace(/\/+$/, '');
 
@@ -100,16 +115,20 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     photoURL: user.photoURL || '',
     lastSeenPrivacy: 'everyone',
     readReceipts: true,
-    twoFaPin: '',
   });
 
-  // Security & E2EE state
+  // Security, Enterprise App-Lock & E2EE state (zero plaintext PIN storage)
+  const [appLockCfg, setAppLockCfg] = useState(() => getAppLockConfig(user.uid));
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinSaveMsg, setPinSaveMsg] = useState('');
+  const [telemetryEnabled, setTelemetryEnabled] = useState(() => getTelemetryConsent());
+  const [isPrivacyBlurred, setIsPrivacyBlurred] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [wasmReady, setWasmReady] = useState(false);
   const [safetyNumber, setSafetyNumber] = useState('');
   const [disappearingSecs, setDisappearingSecs] = useState(0); // 0 = off, 5, 60, 86400
   const [isLockedBy2FA, setIsLockedBy2FA] = useState(false);
-  const [unlockPinInput, setUnlockPinInput] = useState('');
-  const [unlockError, setUnlockError] = useState('');
+  const isAdminAccount = isAllowlistedAdmin(user.email);
 
   // Pak-LLM AI state
   const [incognitoAI, setIncognitoAI] = useState(false);
@@ -808,8 +827,41 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
 
   const handleSaveProfile = async () => {
     document.documentElement.setAttribute('data-theme', profile.theme);
+    const { twoFaPin: _removed, ...safeProfile } = profile;
+    let nextLock = appLockCfg;
+    if (pinDraft.trim()) {
+      try {
+        nextLock = await configureAppLockPin(user.uid, pinDraft.trim(), {
+          autoLockSeconds: appLockCfg.autoLockSeconds,
+          lockOnTabBlur: appLockCfg.lockOnTabBlur,
+          privacyBlurOnHide: appLockCfg.privacyBlurOnHide,
+        });
+        setAppLockCfg(nextLock);
+        setPinDraft('');
+        setPinSaveMsg('App-Lock PIN hashed with PBKDF2-SHA256.');
+      } catch (err) {
+        setPinSaveMsg(err?.message || 'PIN must be 4 to 8 digits.');
+        return;
+      }
+    } else {
+      nextLock = saveAppLockConfig(user.uid, appLockCfg);
+      setAppLockCfg(nextLock);
+    }
+    setTelemetryConsent(telemetryEnabled);
     if (!isDemo) {
-      setDoc(doc(db, 'users', user.uid), { profile }, { merge: true }).catch(() => {});
+      setDoc(
+        doc(db, 'users', user.uid),
+        {
+          profile: safeProfile,
+          appLock: {
+            enabled: nextLock.enabled,
+            autoLockSeconds: nextLock.autoLockSeconds,
+            lockOnTabBlur: nextLock.lockOnTabBlur,
+          },
+          telemetryConsent: telemetryEnabled,
+        },
+        { merge: true }
+      ).catch(() => {});
     }
     setShowModal(null);
   };
@@ -817,7 +869,32 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) return;
+    setUploadError('');
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (BLOCKED_UPLOAD_EXTS.has(ext) || /svg|html|javascript/i.test(file.type || '')) {
+      setUploadError('Blocked unsafe file type for your security (NIST/OWASP file policy).');
+      trackTelemetryEvent({
+        actorId: user.uid,
+        eventType: 'blocked_unsafe_upload',
+        category: 'security',
+        feature: 'attachments',
+        status: 'blocked',
+        meta: { ext },
+      });
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadError('File exceeds 25 MB limit.');
+      return;
+    }
+    trackTelemetryEvent({
+      actorId: user.uid,
+      eventType: 'attachment_staged',
+      category: 'behavior',
+      feature: 'attachments',
+      status: 'ok',
+    });
     if (isDemo) {
       setAttachment({ url: URL.createObjectURL(file), name: file.name, type: file.type });
       return;
@@ -905,8 +982,16 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setActiveCall(type);
     setIsMuted(false);
     setIsCameraOff(false);
+    const isGroup = activeChatObj?.type === 'group' || activeChatObj?.type === 'community' || activeChatId === 'SBF Global Team' || activeChatId.startsWith('Group:');
+    trackTelemetryEvent({
+      actorId: user.uid,
+      eventType: isGroup ? `group_${type}_call_started` : `direct_${type}_call_started`,
+      category: 'qa',
+      feature: isGroup ? 'group-calls' : 'calls',
+      status: 'ok',
+    });
     setCallHistory((prev) => [
-      { id: `call-${Date.now()}`, peer: activeChatId, type, direction: isAnswering ? 'incoming' : 'outgoing', duration: 'Active', timestamp: Date.now() },
+      { id: `call-${Date.now()}`, peer: activeChatId, type, isGroup, direction: isAnswering ? 'incoming' : 'outgoing', duration: 'Active', timestamp: Date.now() },
       ...prev,
     ]);
     if (isDemo) return;
@@ -992,48 +1077,54 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     else signOut(auth);
   };
 
-  // 2FA PIN Lock Screen
-  if (isLockedBy2FA && profile.twoFaPin) {
+  // Inactivity Auto-Lock & Privacy Blur on Tab Hide (NIST / OWASP / PECA)
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (appLockCfg.privacyBlurOnHide) setIsPrivacyBlurred(true);
+        if (appLockCfg.enabled && appLockCfg.lockOnTabBlur) setIsLockedBy2FA(true);
+      } else {
+        setIsPrivacyBlurred(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [appLockCfg.enabled, appLockCfg.lockOnTabBlur, appLockCfg.privacyBlurOnHide]);
+
+  useEffect(() => {
+    if (!appLockCfg.enabled || !appLockCfg.autoLockSeconds || isLockedBy2FA) return;
+    let timer = setTimeout(() => setIsLockedBy2FA(true), appLockCfg.autoLockSeconds * 1000);
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setIsLockedBy2FA(true), appLockCfg.autoLockSeconds * 1000);
+    };
+    window.addEventListener('mousemove', reset);
+    window.addEventListener('keydown', reset);
+    window.addEventListener('touchstart', reset);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('mousemove', reset);
+      window.removeEventListener('keydown', reset);
+      window.removeEventListener('touchstart', reset);
+    };
+  }, [appLockCfg.enabled, appLockCfg.autoLockSeconds, isLockedBy2FA]);
+
+  // Enterprise App-Lock Screen (salted PBKDF2-SHA256 + 5-attempt brute-force lockout)
+  if (isLockedBy2FA && appLockCfg.enabled) {
     return (
-      <div className="auth-container" data-testid="twofa-lock-screen">
-        <div style={{ background: 'white', padding: '2rem', borderRadius: 16, maxWidth: 360, width: '100%', textAlign: 'center', boxShadow: 'var(--shadow-lg)' }}>
-          <KeyRound size={42} color="#075E54" style={{ marginBottom: 12 }} />
-          <h2 style={{ margin: '0 0 0.5rem', color: '#075E54' }}>Two-Step Verification</h2>
-          <p style={{ fontSize: '0.86rem', color: '#64748b', marginBottom: '1rem' }}>Enter your 2FA PIN to unlock Ummah Sync.</p>
-          {unlockError && <div style={{ color: '#b91c1c', fontSize: '0.82rem', marginBottom: 8 }}>{unlockError}</div>}
-          <input
-            type="password"
-            aria-label="2FA Unlock PIN"
-            value={unlockPinInput}
-            onChange={(e) => setUnlockPinInput(e.target.value)}
-            placeholder="Enter PIN"
-            style={{ width: '100%', padding: '0.75rem', borderRadius: 8, border: '1px solid #cbd5e1', textAlign: 'center', fontSize: '1.1rem', letterSpacing: '0.3rem', marginBottom: '1rem' }}
-          />
-          <button
-            type="button"
-            className="modal-btn"
-            style={{ width: '100%' }}
-            onClick={() => {
-              if (unlockPinInput === profile.twoFaPin) {
-                setIsLockedBy2FA(false);
-                setUnlockPinInput('');
-                setUnlockError('');
-              } else {
-                setUnlockError('Incorrect 2FA PIN.');
-              }
-            }}
-          >
-            Unlock Workspace
-          </button>
-        </div>
-      </div>
+      <AppLockScreen
+        uid={user.uid}
+        displayName={profile.name || myIdentifier}
+        onUnlock={() => setIsLockedBy2FA(false)}
+        onSignOut={handleLogout}
+      />
     );
   }
 
   const pinnedMessage = rawMessages.find((m) => m.id === pinnedMsgId);
 
   return (
-    <div className={`app-container ${mobileChatOpen ? 'chat-open' : ''}`} onClick={resumeAudio}>
+    <div className={`app-container ${mobileChatOpen ? 'chat-open' : ''} ${isPrivacyBlurred ? 'privacy-blurred' : ''}`} onClick={resumeAudio}>
       {/* SIDE TOOLBAR */}
       <div className="side-toolbar">
         <div className={`toolbar-icon ${sidebarTab === 'chats' ? 'active' : ''}`} onClick={() => setSidebarTab('chats')} title="Chats">
@@ -1061,6 +1152,27 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           <Star size={20} />
         </div>
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {appLockCfg.enabled && (
+            <div
+              className="toolbar-icon"
+              data-testid="instant-lock-btn"
+              onClick={() => setIsLockedBy2FA(true)}
+              title="Lock App Now (NIST App-Lock)"
+            >
+              <Lock size={20} />
+            </div>
+          )}
+          {isAdminAccount && (
+            <Link
+              to="/admin"
+              className="toolbar-icon"
+              data-testid="open-admin-console-btn"
+              title="Admin & Security Console"
+              style={{ color: '#fbbf24' }}
+            >
+              <ShieldCheck size={20} />
+            </Link>
+          )}
           <div
             className="toolbar-icon"
             data-testid="theme-toggle-btn"
@@ -1632,6 +1744,13 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
               </div>
             )}
 
+            {uploadError && (
+              <div data-testid="upload-security-error" style={{ position: 'absolute', bottom: '100%', left: 12, right: 12, marginBottom: 6, background: '#fef2f2', color: '#991b1b', border: '1px solid #fecaca', borderRadius: 8, padding: '0.45rem 0.75rem', fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 30 }}>
+                <span>{uploadError}</span>
+                <button type="button" onClick={() => setUploadError('')} style={{ background: 'none', border: 'none', color: '#991b1b', cursor: 'pointer', fontWeight: 700 }}>×</button>
+              </div>
+            )}
+
             <button type="button" className="icon-btn" onClick={() => setShowEmojiPicker((v) => !v)}><Smile size={21} /></button>
             <input type="file" data-testid="file-upload-input" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileUpload} />
             <button type="button" data-testid="attach-file-btn" className="icon-btn" onClick={() => fileInputRef.current?.click()}><Paperclip size={21} /></button>
@@ -1788,7 +1907,9 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           <div style={{ textAlign: 'center', zIndex: 5 }}>
             <div className="call-name">{activeChatId}</div>
             <div className="call-status" data-testid="call-status-label">
-              Private {activeCall} call • {String(Math.floor(callSeconds / 60)).padStart(2, '0')}:{String(callSeconds % 60).padStart(2, '0')}
+              {(activeChatObj?.type === 'group' || activeChatObj?.type === 'community' || activeChatId === 'SBF Global Team' || activeChatId.startsWith('Group:'))
+                ? `Group ${activeCall} call (E2EE)`
+                : `Private ${activeCall} call`} • {String(Math.floor(callSeconds / 60)).padStart(2, '0')}:{String(callSeconds % 60).padStart(2, '0')}
               {isMuted ? ' • Muted' : ''}
               {isCameraOff ? ' • Camera Off' : ''}
               {isScreenSharing ? ' • Screen Sharing' : ''}
@@ -1992,19 +2113,76 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                     <input type="checkbox" checked={profile.readReceipts} onChange={(e) => setProfile({ ...profile, readReceipts: e.target.checked })} />
                     Send Read Receipts (Blue Ticks)
                   </label>
-                  <input
-                    aria-label="Two-Step Verification PIN"
-                    type="password"
-                    maxLength={6}
-                    className="modal-input"
-                    placeholder="Optional 6-digit 2FA Lock PIN"
-                    value={profile.twoFaPin}
-                    onChange={(e) => setProfile({ ...profile, twoFaPin: e.target.value.replace(/\D/g, '') })}
-                  />
-                  {profile.twoFaPin && (
-                    <button type="button" className="btn-secondary" onClick={() => { setShowModal(null); setIsLockedBy2FA(true); }}>
-                      Lock Workspace Now (Test 2FA)
-                    </button>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem' }}>
+                    <input
+                      type="checkbox"
+                      data-testid="telemetry-consent-toggle"
+                      checked={telemetryEnabled}
+                      onChange={(e) => { setTelemetryEnabled(e.target.checked); setTelemetryConsent(e.target.checked); }}
+                    />
+                    Share anonymized QA &amp; reliability telemetry (Zero PII, ISO 27701 / PECA)
+                  </label>
+                  <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#022c22', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Lock size={14} /> Enterprise App-Lock (PBKDF2-SHA256)
+                    </div>
+                    <input
+                      aria-label="Two-Step Verification PIN"
+                      data-testid="applock-setup-pin-input"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      className="modal-input"
+                      placeholder={appLockCfg.enabled ? 'Enter new 4–8 digit PIN to change' : 'Set 4–8 digit App-Lock PIN'}
+                      value={pinDraft}
+                      onChange={(e) => { setPinDraft(e.target.value.replace(/\D/g, '')); setPinSaveMsg(''); }}
+                    />
+                    <select
+                      aria-label="Auto-lock timer"
+                      data-testid="applock-autolock-select"
+                      className="modal-input"
+                      value={appLockCfg.autoLockSeconds}
+                      onChange={(e) => setAppLockCfg((prev) => ({ ...prev, autoLockSeconds: Number(e.target.value) }))}
+                    >
+                      {AUTO_LOCK_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem' }}>
+                      <input
+                        type="checkbox"
+                        checked={appLockCfg.lockOnTabBlur}
+                        onChange={(e) => setAppLockCfg((prev) => ({ ...prev, lockOnTabBlur: e.target.checked }))}
+                      />
+                      Auto-lock immediately when switching tabs
+                    </label>
+                    {pinSaveMsg && <div style={{ fontSize: '0.78rem', color: '#059669' }}>{pinSaveMsg}</div>}
+                    {(appLockCfg.enabled || pinDraft.length >= 4) && (
+                      <button
+                        type="button"
+                        data-testid="lock-workspace-now-btn"
+                        className="btn-secondary"
+                        onClick={async () => {
+                          if (pinDraft.length >= 4) {
+                            const next = await configureAppLockPin(user.uid, pinDraft, {
+                              autoLockSeconds: appLockCfg.autoLockSeconds,
+                              lockOnTabBlur: appLockCfg.lockOnTabBlur,
+                            });
+                            setAppLockCfg(next);
+                            setPinDraft('');
+                          }
+                          setShowModal(null);
+                          setIsLockedBy2FA(true);
+                        }}
+                      >
+                        Lock Workspace Now (Test 2FA)
+                      </button>
+                    )}
+                  </div>
+                  {uploadError && (
+                    <div style={{ fontSize: '0.8rem', color: '#b91c1c', background: '#fef2f2', padding: '0.5rem 0.7rem', borderRadius: 8 }}>
+                      {uploadError}
+                    </div>
                   )}
                   <button
                     type="button"

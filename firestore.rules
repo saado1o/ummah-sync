@@ -6,15 +6,36 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'saad@git-pub.space'
+          || request.auth.token.email == 'saadfarrukh191@gmail.com'
+        );
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // User profile, privacy settings and block list. Private to the account owner.
+    function isRoomParticipant(data) {
+      return isSignedIn() && (
+        data.senderId == request.auth.uid
+        || data.roomId == 'global'
+        || data.roomId.matches('^Channel: .*')
+        || data.roomId.matches('^Community: .*')
+        || data.roomId.matches('^Group: .*')
+        || (request.auth.token.email != null && data.roomId.matches('.*' + request.auth.token.email + '.*'))
+        || (data.participants is list && request.auth.uid in data.participants)
+      );
+    }
+
+    // User profile, privacy settings and block list. Private to the account owner (and allowlisted admins for governance).
     match /users/{userId} {
-      allow read: if isOwner(userId);
+      allow read: if isOwner(userId) || isAdmin();
       allow create, update: if isOwner(userId)
-        && request.resource.data.keys().hasOnly(['profile', 'blockedUsers', 'e2eePublicKey', 'updatedAt', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['profile', 'blockedUsers', 'e2eePublicKey', 'appLock', 'telemetryConsent', 'updatedAt', 'createdAt'])
         && (!('blockedUsers' in request.resource.data) || (
               request.resource.data.blockedUsers is list
               && request.resource.data.blockedUsers.size() <= 500
@@ -22,6 +43,12 @@ service cloud.firestore {
         && (!('profile' in request.resource.data) || (
               request.resource.data.profile is map
               && request.resource.data.profile.size() <= 20
+              && !('twoFaPin' in request.resource.data.profile)
+          ))
+        && (!('appLock' in request.resource.data) || (
+              request.resource.data.appLock is map
+              && request.resource.data.appLock.size() <= 10
+              && !('pin' in request.resource.data.appLock)
           ))
         && (!('e2eePublicKey' in request.resource.data) || (
               request.resource.data.e2eePublicKey is string
@@ -34,15 +61,15 @@ service cloud.firestore {
       }
     }
 
-    // Encrypted messages (AES-256-GCM ciphertext + IV). Shape and size limits
-    // protect against storage abuse and message spoofing.
+    // Encrypted messages (AES-256-GCM ciphertext + IV). Strictly participant-scoped
+    // so 1:1 and Secret chat ciphertexts can never be read by unrelated users.
     match /messages/{messageId} {
-      allow read: if isSignedIn();
+      allow read: if isRoomParticipant(resource.data);
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.keys().hasOnly([
              'ciphertext', 'iv', 'e2eeEngine', 'fileUrl', 'fileName', 'fileType',
-             'replyTo', 'senderId', 'senderEmail', 'roomId', 'timestamp'
+             'replyTo', 'senderId', 'senderEmail', 'roomId', 'participants', 'timestamp'
            ])
         && request.resource.data.roomId is string
         && request.resource.data.roomId.size() > 0
@@ -52,8 +79,7 @@ service cloud.firestore {
         && request.resource.data.iv is string
         && request.resource.data.iv.size() <= 64
         && request.resource.data.senderEmail is string
-        && request.resource.data.senderEmail.size() <= 200
-        && (!('senderEmail' in request.resource.data) || request.resource.data.senderEmail is string);
+        && request.resource.data.senderEmail.size() <= 200;
       allow update: if isSignedIn()
         && resource.data.senderId == request.auth.uid
         && request.resource.data.senderId == request.auth.uid
@@ -124,7 +150,31 @@ service cloud.firestore {
         && request.resource.data.status == 'open'
         && (!('details' in request.resource.data) || (request.resource.data.details is string && request.resource.data.details.size() <= 1000))
         && (!('messageText' in request.resource.data) || (request.resource.data.messageText is string && request.resource.data.messageText.size() <= 2000));
-      allow read, update, delete: if false;
+      allow read, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // Pseudonymized Behavioral & QA Telemetry (NIST / ISO 27701 / PECA compliant — zero PII)
+    match /telemetry_events/{eventId} {
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+             'actorHash', 'eventType', 'category', 'feature', 'latencyMs',
+             'status', 'platform', 'viewportBucket', 'timestamp'
+           ])
+        && request.resource.data.actorHash is string
+        && request.resource.data.actorHash.size() == 64;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // AI Anomaly Detector & Immutable 90-Day Admin Audit Logs (Allowlisted Admins Only)
+    match /security_anomalies/{anomalyId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
     }
 
     // Deny everything else by default

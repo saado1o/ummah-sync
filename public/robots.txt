@@ -1,5 +1,6 @@
 # Robots.txt for Ummah Sync (https://ummah-sync.space)
-# Optimized for Google, Bing, Apple, OpenAI, Perplexity, Anthropic & Generative Engine Optimization (GEO)
+# Updated for 2026 Search, Answer Engine (AEO) & Generative Engine (GEO) policies
+# Operated by SBF Consultancy (Pvt.) Ltd. (https://sbf-consultancy.net)
 
 User-agent: *
 Allow: /
@@ -10,6 +11,12 @@ Allow: /faq
 Allow: /download
 Allow: /contact
 Allow: /sitemap
+Allow: /channels
+Allow: /c/
+Allow: /chat/
+Allow: /data-deletion
+Allow: /.well-known/assetlinks.json
+Allow: /.well-known/apple-app-site-association
 Allow: /legal
 Allow: /legal/terms
 Allow: /legal/privacy
@@ -20,31 +27,91 @@ Allow: /legal/intellectual-property
 Allow: /legal/law-enforcement
 Allow: /sitemap.xml
 Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /.well-known/security.txt
 Allow: /logo.png
 Allow: /assets/
+Disallow: /admin
+Disallow: /admin/
 Disallow: /backend/
+Disallow: /api/
+
+# Google Search & Gemini / AI Overviews
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Microsoft Bing & Copilot
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# OpenAI ChatGPT Search & Citations
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
 Disallow: /api/
 
 User-agent: GPTBot
 Allow: /
-User-agent: ChatGPT-User
-Allow: /
-User-agent: Googlebot
-Allow: /
-User-agent: Google-Extended
-Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Anthropic Claude Search & Citations
 User-agent: ClaudeBot
 Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
 User-agent: Claude-Web
 Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Perplexity AI Answer Engine
 User-agent: PerplexityBot
 Allow: /
-User-agent: Bingbot
-Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Apple Search & Apple Intelligence
 User-agent: Applebot
 Allow: /
+Disallow: /admin
+Disallow: /api/
+
 User-agent: Applebot-Extended
 Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Meta & Amazon Search Crawlers
+User-agent: Meta-ExternalAgent
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Amazonbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
 
 # Canonical XML Sitemap
 Sitemap: https://ummah-sync.space/sitemap.xml
