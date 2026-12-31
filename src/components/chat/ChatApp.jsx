@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
 import { io } from 'socket.io-client';
 import { auth, db, storage } from '../../firebase';
-import { signOut, deleteUser } from 'firebase/auth';
+import { signOut, deleteUser, GoogleAuthProvider, reauthenticateWithPopup } from 'firebase/auth';
 import {
   collection, query, orderBy, onSnapshot, where, getDocs, writeBatch,
   addDoc, serverTimestamp, doc, setDoc, getDoc, updateDoc, deleteDoc,
@@ -97,7 +97,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     about: 'Available • Protected by Rust E2EE',
     theme: 'light',
     wallpaper: '',
-    photoURL: '',
+    photoURL: user.photoURL || '',
     lastSeenPrivacy: 'everyone',
     readReceipts: true,
     twoFaPin: '',
@@ -330,6 +330,15 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         const p = { ...profile, ...storedProfile };
         setProfile(p);
         document.documentElement.setAttribute('data-theme', p.theme || 'light');
+      } else if (!snap.exists()) {
+        // First sign-in (including Google sign-up): persist the profile so the
+        // account behaves the same as email/phone accounts across devices.
+        const initialProfile = {
+          ...profile,
+          name: profile.name || user.displayName || myIdentifier,
+          photoURL: profile.photoURL || user.photoURL || '',
+        };
+        setDoc(userDocRef, { profile: initialProfile, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
       }
       if (snap.exists() && Array.isArray(snap.data().blockedUsers)) {
         setBlockedUsers(snap.data().blockedUsers);
@@ -692,6 +701,26 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setDeletingAccount(true);
     setDeleteError('');
     try {
+      // Google-only accounts must confirm their identity again before Firebase
+      // will allow the auth account to be deleted. Abort before removing any data.
+      const current = auth.currentUser;
+      const providers = current?.providerData?.map((p) => p.providerId) || [];
+      if (providers.includes('google.com') && !providers.includes('password')) {
+        try {
+          const googleProvider = new GoogleAuthProvider();
+          googleProvider.setCustomParameters({ prompt: 'select_account' });
+          await reauthenticateWithPopup(current, googleProvider);
+        } catch (reauthErr) {
+          if (reauthErr?.code === 'auth/popup-closed-by-user' || reauthErr?.code === 'auth/cancelled-popup-request') {
+            setDeleteError('Google confirmation was cancelled. Your account was not deleted.');
+          } else if (reauthErr?.code === 'auth/popup-blocked') {
+            setDeleteError('Please allow pop-ups for this site, then try deleting your account again.');
+          } else {
+            setDeleteError('Please confirm your Google sign-in to delete your account. Nothing was deleted.');
+          }
+          return;
+        }
+      }
       // Remove the user's own messages and profile document first.
       const ownMessages = await getDocs(
         query(collection(db, 'messages'), where('senderId', '==', user.uid))
@@ -2142,7 +2171,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                   )}
                   {!isDemo && (
                     <p style={{ fontSize: '0.76rem', color: '#64748b', margin: 0 }}>
-                      For your security, you may be asked to sign in again before deletion.
+                      For your security, Google accounts confirm with Google and other accounts may be asked to sign in again before deletion.
                     </p>
                   )}
                   <button

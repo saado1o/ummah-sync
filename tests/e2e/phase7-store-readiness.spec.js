@@ -1,13 +1,15 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Phase 7: Store Readiness — Auth, Community Safety, Account Deletion', () => {
-  test('Sign-in screen offers only first-party Email and Phone + PIN with 6+ digit PIN validation', async ({ page }) => {
+  test('Sign-in screen offers Google, Email and Phone + PIN with 6+ digit PIN validation', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
     await page.goto('/app');
     await expect(page.getByRole('heading', { name: /Welcome Back to Ummah Sync/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Continue with Google/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Continue with Google/i })).toBeEnabled();
+    await expect(page.getByText(/Sign in or create your Ummah Sync account with Google/i)).toBeVisible();
     await expect(page.locator('a[href="/legal/terms"]')).toBeVisible();
     await expect(page.locator('a[href="/legal/privacy"]')).toBeVisible();
 
