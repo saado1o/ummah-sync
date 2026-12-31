@@ -15,6 +15,7 @@ jobs:
       APP_COMMIT: "633ba905e198f8aa8c369e8e12f6851ff4d8580b"
       DEMO_EMAIL: "iosdemo-${{ github.run_id }}@ummah-sync.space"
       DEMO_PASSWORD: "ReviewDemo#2026"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -114,9 +115,8 @@ jobs:
           set -euo pipefail
           xcrun simctl install "$UDID" "$APP_PATH"
           xcrun simctl launch "$UDID" space.ummahsync.app || true
-          sleep 10
+          sleep 15
           xcrun simctl io "$UDID" screenshot build/demo/launch.png || true
-          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "App" OR process == "SpringBoard"' --style compact 2>/dev/null | tail -n 80 > build/demo/sim-log.txt || true
 
       - name: Install Maestro
         run: |
@@ -134,8 +134,7 @@ jobs:
             EMAIL: ${DEMO_EMAIL}
             PASSWORD: ${DEMO_PASSWORD}
           ---
-          - launchApp:
-              clearState: true
+          - launchApp
           - extendedWaitUntil:
               visible: "Welcome Back to Ummah Sync"
               timeout: 45000
