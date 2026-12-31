@@ -13,7 +13,7 @@ const ROUTE_META = {
   '/app': {
     title: 'Sign In or Open Web App — Ummah Sync',
     description:
-      'Sign in to Ummah Sync with Google, email, or phone + PIN to open your private encrypted chats, group calls, Channels, and built-in Pak-LLM AI.',
+      'Sign in to Ummah Sync with email, phone + PIN, or quick sign-in to open your private encrypted chats, group calls, Channels, and built-in Pak-LLM AI.',
     breadcrumb: 'Sign In / Web App',
   },
   '/features': {

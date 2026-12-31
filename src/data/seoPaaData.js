@@ -9,7 +9,7 @@ export const SITELINK_DESTINATIONS = [
     name: 'Sign In or Open Web App',
     path: '/app',
     url: 'https://ummah-sync.space/app',
-    description: 'Sign in with Google, email, or phone + PIN to open your encrypted chats, calls, and Pak-LLM AI.',
+    description: 'Sign in with your email, phone + PIN, or quick sign-in to open your private chats, calls, and Pak-LLM AI.',
   },
   {
     name: 'Download Free Apps',

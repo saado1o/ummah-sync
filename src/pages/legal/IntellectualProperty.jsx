@@ -19,8 +19,8 @@ const IntellectualProperty = () => {
         <h2>1. Platform Intellectual Property</h2>
         <p>
           &ldquo;Ummah Sync,&rdquo; the Ummah Sync logo, &ldquo;Pak-LLM,&rdquo; &ldquo;SBF
-          Consultancy (Pvt.) Ltd.,&rdquo; our Rust WebAssembly cryptographic modules, Rust/Axum
-          server architecture, Tauri desktop shells, and user interfaces are trademarks and
+          Consultancy (Pvt.) Ltd.,&rdquo; our privacy technology, messaging systems,
+          desktop and mobile apps, and user interfaces are trademarks and
           copyrighted works owned exclusively by <strong>SBF Consultancy (Pvt.) Ltd.</strong> You
           may not use our trademarks in a manner that suggests endorsement without prior written
           permission.

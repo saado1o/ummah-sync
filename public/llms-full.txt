@@ -5,7 +5,7 @@ Operator: SBF Consultancy (Pvt.) Ltd. (https://sbf-consultancy.net)
 Last Updated: 2026-12-31
 
 ## Primary Sitelinks
-- [Sign In or Open Web App](https://ummah-sync.space/app): Sign in with Google, email, or phone + PIN to open your encrypted chats, calls, and Pak-LLM AI.
+- [Sign In or Open Web App](https://ummah-sync.space/app): Sign in with email, phone + PIN, or quick sign-in to open your private chats, calls, and Pak-LLM AI.
 - [Download Free Apps](https://ummah-sync.space/download): Install Ummah Sync free on iPhone, iPad, Android, Windows PC, Mac, or Web.
 - [Features & Pak-LLM AI](https://ummah-sync.space/features): Private chats, group voice & video calls, Mosque Channels, Communities, polls, and built-in Pak-LLM AI.
 - [Privacy, Security & App-Lock](https://ummah-sync.space/security): End-to-end encrypted messaging, salted PIN App-Lock, zero ads, and international security compliance.

@@ -18,7 +18,7 @@ const LawEnforcement = () => {
       <section id="scope">
         <h2>1. Scope &amp; Cryptographic Reality</h2>
         <p>
-          Because private 1:1 chats, encrypted groups, Secret Chats, and peer-to-peer WebRTC calls
+          Because private 1:1 chats, encrypted groups, Secret Chats, and private voice or video calls
           on <strong>Ummah Sync</strong> are end-to-end encrypted with client-side keys,{' '}
           <strong>SBF Consultancy (Pvt.) Ltd. does not possess the keys to decrypt them</strong> and
           cannot produce plaintext private chat content even in response to a legal order.

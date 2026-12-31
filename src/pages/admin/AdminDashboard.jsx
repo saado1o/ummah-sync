@@ -307,7 +307,7 @@ export default function AdminDashboard({ user }) {
               <div className="admin-kpi-card">
                 <span>Platform Quality Rating</span>
                 <strong className={`kpi-text-${qualityRating.toLowerCase()}`}>{qualityRating}</strong>
-                <small>WhatsApp-style delivery &amp; trust score</small>
+                <small>Platform delivery &amp; trust score</small>
               </div>
               <div className="admin-kpi-card">
                 <span>Telemetry Events Collected</span>
@@ -565,7 +565,7 @@ export default function AdminDashboard({ user }) {
                 <div className="admin-kpi-card">
                   <span>E2EE Zero-Leakage Isolation</span>
                   <strong className="kpi-text-green">Enforced</strong>
-                  <small>Participant-scoped Firestore rules active</small>
+                  <small>Private member-only access rules active</small>
                 </div>
               </div>
             </div>

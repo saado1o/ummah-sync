@@ -33,7 +33,7 @@ const POLICIES = [
     path: '/legal/cookies',
     icon: Cookie,
     summary:
-      'Transparent disclosure of strictly necessary session cookies, IndexedDB cryptographic key storage, Rust WASM search indices, and PWA offline caches — with zero advertising cookies.',
+      'Clear explanation of essential browser storage needed to keep you signed in and fast offline access — with zero advertising cookies.',
   },
   {
     title: 'Acceptable Use, Safety & Moderation Policy',
@@ -54,7 +54,7 @@ const POLICIES = [
     path: '/legal/intellectual-property',
     icon: Copyright,
     summary:
-      'Ownership of Ummah Sync trademarks, software, Rust engines, and DMCA copyright takedown & counter-notification procedures.',
+      'Ownership of Ummah Sync trademarks, software, apps, and copyright reporting procedures.',
   },
   {
     title: 'Law Enforcement & Transparency Guidelines',
@@ -68,7 +68,7 @@ const POLICIES = [
     path: '/security',
     icon: Lock,
     summary:
-      'Technical overview of our Rust-accelerated X25519/ECDH + AES-256-GCM end-to-end encryption, 60-digit Safety Numbers, Secret Chats, and Two-Step Verification.',
+      'Plain-language guide to our private encrypted chats, 60-digit Safety Numbers, Secret Chats, and App-Lock PIN protection.',
   },
 ];
 

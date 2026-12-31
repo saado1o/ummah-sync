@@ -93,7 +93,7 @@ export default function AppLockScreen({ uid, displayName, onUnlock, onSignOut })
         </form>
 
         <div className="applock-footer">
-          <span>PBKDF2-SHA256 salted verifier • Zero plaintext storage</span>
+          <span>Protected PIN lock • Never saved in plain text</span>
           {onSignOut && (
             <button type="button" className="btn-text-danger" onClick={onSignOut}>
               <LogOut size={14} /> Sign Out

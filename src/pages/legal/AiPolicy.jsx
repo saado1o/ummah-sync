@@ -24,8 +24,8 @@ const AiPolicy = () => {
             pak-llm.com
           </a>
           , flagship model <code>pak-llm-v3-ummah</code>), developed by{' '}
-          <strong>SBF Consultancy (Pvt.) Ltd.</strong> No third-party consumer AI models (such as
-          Google Gemini, OpenAI, or Meta AI) are used to process your Ummah Sync requests.
+          <strong>SBF Consultancy (Pvt.) Ltd.</strong> No external consumer AI services are used
+          to process your Ummah Sync requests.
         </p>
       </section>
 
@@ -60,7 +60,7 @@ const AiPolicy = () => {
             Prompts are sent with <code>X-Zero-Retention: true</code> to the Pak-LLM sovereign
             gateway.
           </li>
-          <li>No conversation transcript is persisted to Firestore or local backups.</li>
+          <li>No conversation transcript is saved to our servers or local backups.</li>
           <li>
             <strong>Zero Model Training on User Chats:</strong> Neither standard nor Incognito
             Ummah Sync conversations are used to train third-party models.

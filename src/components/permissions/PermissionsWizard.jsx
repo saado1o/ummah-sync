@@ -113,7 +113,7 @@ export default function PermissionsWizard({ open, onClose }) {
 
         <div className="modal-body" style={{ maxHeight: '72dvh', overflowY: 'auto' }}>
           <div className="legal-callout" style={{ margin: '0 0 0.75rem', fontSize: '0.84rem' }}>
-            Just like WhatsApp &amp; Telegram, Ummah Sync requests only the permissions needed for
+            Ummah Sync requests only the permissions needed for
             encrypted calls, voice notes, notifications, and offline E2EE keys. You stay in full
             control and can change these anytime in Settings.
           </div>

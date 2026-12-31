@@ -109,7 +109,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
 
   const [profile, setProfile] = useState({
     name: user.displayName || myIdentifier,
-    about: 'Available • Protected by Rust E2EE',
+    about: 'Available • Private & Protected',
     theme: 'light',
     wallpaper: '',
     photoURL: user.photoURL || '',
@@ -838,7 +838,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         });
         setAppLockCfg(nextLock);
         setPinDraft('');
-        setPinSaveMsg('App-Lock PIN hashed with PBKDF2-SHA256.');
+        setPinSaveMsg('App-Lock PIN saved safely.');
       } catch (err) {
         setPinSaveMsg(err?.message || 'PIN must be 4 to 8 digits.');
         return;
@@ -1485,7 +1485,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             <Search size={15} color="#64748b" />
             <input
               aria-label="Search messages in chat"
-              placeholder="Search messages (Rust-accelerated)..."
+              placeholder="Search messages in this chat..."
               value={inChatSearch}
               onChange={(e) => setInChatSearch(e.target.value)}
               style={{ flex: 1, border: 'none', background: 'transparent', outline: 'none', fontSize: '0.88rem' }}
@@ -2124,7 +2124,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                   </label>
                   <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#022c22', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Lock size={14} /> Enterprise App-Lock (PBKDF2-SHA256)
+                      <Lock size={14} /> App-Lock PIN Protection
                     </div>
                     <input
                       aria-label="Two-Step Verification PIN"

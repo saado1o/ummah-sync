@@ -59,7 +59,7 @@ const PrivacyPolicy = () => {
             </tr>
             <tr>
               <td><strong>Encrypted Messages &amp; Media</strong></td>
-              <td>Ciphertext blobs encrypted client-side via Rust/Web Crypto (AES-256-GCM)</td>
+              <td>Private messages locked on your device before they are sent</td>
               <td>Relayed to intended recipients; server cannot decrypt private chat bodies</td>
             </tr>
             <tr>
@@ -69,8 +69,8 @@ const PrivacyPolicy = () => {
             </tr>
             <tr>
               <td><strong>Minimal Technical Metadata</strong></td>
-              <td>Connection timestamps, signaling socket IDs, IP address (transient for security/DDoS)</td>
-              <td>WebRTC call routing, abuse prevention, and service reliability</td>
+              <td>Basic connection details used temporarily to prevent abuse and keep the service online</td>
+              <td>Connecting voice and video calls, abuse prevention, and service reliability</td>
             </tr>
             <tr>
               <td><strong>Never Collected</strong></td>
@@ -109,7 +109,7 @@ const PrivacyPolicy = () => {
         <ul>
           <li>
             <strong>Performance of a Contract (Art. 6(1)(b) GDPR):</strong> Operating your account,
-            routing messages, and establishing WebRTC calls.
+            delivering messages, and connecting voice and video calls.
           </li>
           <li>
             <strong>Legitimate Interests (Art. 6(1)(f) GDPR):</strong> Preventing spam, DDoS attacks,

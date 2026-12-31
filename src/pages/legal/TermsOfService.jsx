@@ -73,7 +73,7 @@ const TermsOfService = () => {
         <h2>3. Account Registration &amp; Security</h2>
         <p>
           To use Ummah Sync, you must provide accurate registration details (Email, Phone Number with
-          PIN, or federated Google Sign-In) and maintain the security of your device, password, PIN,
+          PIN, or quick sign-in) and maintain the security of your device, password, PIN,
           and optional Two-Step Verification (2FA) credentials.
         </p>
         <ul>
@@ -116,7 +116,7 @@ const TermsOfService = () => {
             <Link to="/legal/acceptable-use">Acceptable Use Policy</Link>.
           </li>
           <li>
-            <strong>WebRTC Voice &amp; Video Calls:</strong> Peer-to-peer encrypted real-time audio,
+            <strong>Private Voice &amp; Video Calls:</strong> Direct encrypted real-time audio,
             video, and screen sharing. Ummah Sync is not a replacement for emergency telephone
             services (e.g., 911, 112, 15, 1122) and does not support emergency calling.
           </li>
@@ -158,8 +158,8 @@ const TermsOfService = () => {
             public Channel posts, or messages for dataset harvesting or third-party AI/ML training.
           </li>
           <li>
-            Reverse-engineer, probe, overload, or disrupt our Rust/Axum signaling gateways,
-            WebAssembly modules, Firebase databases, or other users&apos; devices.
+            Attempt to reverse-engineer, probe, overload, or disrupt our messaging servers,
+            apps, databases, or other users&apos; devices.
           </li>
         </ol>
       </section>
@@ -180,7 +180,7 @@ const TermsOfService = () => {
         <h2>8. Intellectual Property &amp; Licenses</h2>
         <p>
           All trademarks, logos (&ldquo;Ummah Sync,&rdquo; &ldquo;SBF Consultancy (Pvt.) Ltd.&rdquo;),
-          UI designs, Rust WebAssembly and Tauri modules, and backend software are the proprietary
+          UI designs, desktop and mobile apps, and backend software are the proprietary
           intellectual property of <strong>SBF Consultancy (Pvt.) Ltd.</strong> Subject to these
           Terms, we grant you a limited, revocable, non-exclusive, non-transferable license to use
           the Ummah Sync apps solely for lawful personal or authorized organizational communication.
@@ -226,7 +226,7 @@ const TermsOfService = () => {
       <section id="changes">
         <h2>12. Updates &amp; Contact Information</h2>
         <p>
-          We may update these Terms to reflect new features, Rust security upgrades, or regulatory
+          We may update these Terms to reflect new features, security upgrades, or regulatory
           requirements. Material changes will be announced at least 14 days in advance via in-app
           notice and on <code>https://ummah-sync.space/legal/terms</code>.
         </p>
