@@ -43,7 +43,7 @@
     "longDescription": "Ummah Sync (ummah-sync.space) is a secure communal messaging platform engineered by SBF Consultancy (Pvt.) Ltd. End-to-end encrypted messaging, Broadcast Channels, Communities, Secret Chats, WebRTC calls, and sovereign Pak-LLM AI.",
     "macOS": {
       "entitlements": "Entitlements.plist",
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "13.0"
     },
     "windows": {
       "webviewInstallMode": {

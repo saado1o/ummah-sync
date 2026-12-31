@@ -27,8 +27,9 @@
 
 - GitHub Actions macOS builds now run on `macos-26-intel` runners with **Xcode 26.6 / iOS 26.5 SDK** (Apple requires SDK 26+ for uploads; Xcode 16.4 builds are rejected).
 - PKCS#12 certificates imported by macOS `security import` must use legacy 3DES/SHA1 encryption; OpenSSL 3 default PBES2/AES-256 p12 files fail with "MAC verification failed". GitHub secrets therefore hold the `*-legacy.p12` certificates from `C:\Users\saadf\.git-pub\gitpub-ci-certs` and the provisioning profiles from `C:\Users\saadf\.ummah-sync\profiles`.
-- macOS workflow adds `build.keychain` to the user keychain search list so Tauri's internal codesign step finds the Apple Distribution identity; the subsequent explicit `codesign --entitlements src-tauri/Entitlements.plist` step signs the final app.
-- iOS build took ~6 minutes; macOS universal release build ~15 minutes on the Intel runner.
+- macOS workflow adds `build.keychain` to the user keychain search list; Tauri's internal signing is skipped (`--no-sign`) and the explicit `codesign --entitlements src-tauri/Entitlements.plist` + `productbuild` step signs the final app/package.
+- macOS builds target **arm64 only** (Apple silicon) with minimum macOS 13.0 — Apple's 2026 Mac App Store policy permits dropping Intel for macOS 13+ apps; this halves build time/memory versus a universal binary and avoids hosted-runner memory limits. Universal builds can be restored later on a larger runner (or locally on a Mac) if Intel Mac App Store support is needed.
+- iOS build took ~6 minutes on `macos-26-intel`.
 
 ## Web / PWA sign-in (updated after store submissions)
 

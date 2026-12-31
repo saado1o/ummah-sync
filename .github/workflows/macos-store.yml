@@ -73,13 +73,15 @@ jobs:
       - name: Build universal macOS app
         run: |
           set -euo pipefail
-          npx tauri build --target universal-apple-darwin --bundles app --no-sign \
+          # Apple now permits Apple-silicon-only Mac App Store builds for macOS 13+ apps.
+          # Building arm64 only halves build time and memory vs a universal binary.
+          npx tauri build --target aarch64-apple-darwin --bundles app --no-sign \
             --config '{"version":"'"$MACOS_MARKETING_VERSION"'"}' 2>&1 | tee build-macos.log
 
       - name: Sign, embed profile and package for Mac App Store
         run: |
           set -euo pipefail
-          APP=$(find src-tauri/target -path '*release/bundle/macos/*.app' -maxdepth 7 -type d | head -n 1)
+          APP=$(find src-tauri/target/aarch64-apple-darwin -path '*release/bundle/macos/*.app' -maxdepth 5 -type d | head -n 1)
           echo "App bundle: $APP"
           test -n "$APP"
           PLIST="$APP/Contents/Info.plist"
