@@ -30,6 +30,15 @@
 - macOS workflow adds `build.keychain` to the user keychain search list so Tauri's internal codesign step finds the Apple Distribution identity; the subsequent explicit `codesign --entitlements src-tauri/Entitlements.plist` step signs the final app.
 - iOS build took ~6 minutes; macOS universal release build ~15 minutes on the Intel runner.
 
+## Web / PWA sign-in (updated after store submissions)
+
+- Restored **Continue with Google** on the login/register screen using Firebase Auth (`GoogleAuthProvider` + `signInWithPopup`, with `signInWithRedirect` fallback if pop-ups are blocked). Works for both sign-in and first-time Google sign-up.
+- First Google sign-in persists the user's profile document (`users/{uid}.profile`) with their Google display name and photo, so it behaves the same as Email and Phone + PIN accounts across web and desktop reloads.
+- Google-only accounts confirm with a fresh Google popup before **Delete Account & Data** so Firebase accepts the deletion and no data is removed if the popup is cancelled.
+- Firebase project `ummahsync-7a601`: Google provider enabled, authorised domains include `ummah-sync.space`, `localhost`, `*.firebaseapp.com`, `*.web.app`; account linking for matching emails is on.
+- Verified live at `https://ummah-sync.space/app`: Google button visible, popup opens Google OAuth with Firebase client ID and redirect URI, cancelling shows a friendly message, zero console errors; full Playwright suite **64 passed**.
+- 1.0.0 native store binaries (iOS/macOS/Android) were built/submitted before this change and ship with Email + Phone + PIN. Google sign-in on native shells (plus Sign in with Apple for App Store guideline 4.8 parity) is planned for 1.0.1.
+
 ## Follow-ups
 
 - After App Store approval: rotate `appreview@ummah-sync.space` password and update review notes if desired.
