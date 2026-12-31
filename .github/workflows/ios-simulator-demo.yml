@@ -253,9 +253,11 @@ jobs:
           maestro test review-demo-flow.yaml > build/demo/maestro.log 2>&1
           MAESTRO_RC=$?
           sleep 3
-          pkill -INT -f "simctl io" 2>/dev/null || kill -INT "$REC_PID" 2>/dev/null || true
-          sleep 5
-          pkill -TERM -f "simctl io" 2>/dev/null || true
+          # Finalize the MP4 cleanly: send SIGINT to recordVideo (and any child), then wait.
+          kill -INT "$REC_PID" 2>/dev/null || true
+          for p in $(pgrep -P "$REC_PID" 2>/dev/null || true); do kill -INT "$p" 2>/dev/null || true; done
+          for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$REC_PID" 2>/dev/null || break; sleep 1; done
+          kill -TERM "$REC_PID" 2>/dev/null || true
           wait "$REC_PID" 2>/dev/null || true
           xcrun simctl io "$UDID" screenshot build/demo/end.png || true
           cat build/demo/record.log || true
