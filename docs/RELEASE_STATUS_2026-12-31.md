@@ -1,0 +1,38 @@
+# Ummah Sync 1.0.0 — Store Release Status (31 Dec 2026)
+
+## Summary
+
+| Store | Product | Status | Next action |
+|---|---|---|---|
+| Apple App Store (iOS) | `space.ummahsync.app` (app id `6854240091`) | **Waiting for Review** — submitted 2026-12-31 02:06 UTC (build 11, version 1.0) | Wait for Apple review (typically 24–48 h). |
+| Mac App Store (macOS) | `space.ummahsync.app` (app id `6854240091`) | Build running / submitting | Wait for macOS build + App Store processing, attach build, submit for review. |
+| Microsoft Store | `9PLLK7HGTDHM` (Submission `1152921505702895495`) | **Pre-processing** | Microsoft certification queue; monitor Partner Center. |
+| Google Play | `space.ummahsync.app` (app id `4973854525258533460`) | **In review** — all 12 changes submitted 2026-12-31 00:16 UTC | Wait for Play review (typically ≤7 days for new apps). |
+
+## Apple App Store Connect configuration (completed)
+
+- App info: name `Ummah Sync: Private Messenger`, subtitle `E2EE Chat, Calls & Pak-LLM AI`, privacy policy `https://ummah-sync.space/legal/privacy`, primary category Social Networking, secondary Utilities, Content Rights = does not use third-party content.
+- Version metadata (iOS + macOS): description, keywords, promotional text, support URL, marketing URL, copyright `2026 SBF Consultancy (Pvt.) Ltd.` uploaded via ASC API.
+- Screenshots (uploaded, all `COMPLETE`):
+  - iPhone 6.7" `APP_IPHONE_67`: 5 screenshots (1290×2796)
+  - iPad 13" `APP_IPAD_PRO_3GEN_129`: 2 screenshots (2064×2752)
+  - Mac `APP_DESKTOP`: 3 screenshots (1440×900)
+- Pricing & Availability: free (USD 0 base price point), available in 175 territories; **China mainland excluded** (Apple requires Security Assessment + AIGC filing before China distribution).
+- Age rating declaration (2026 questionnaire): Messaging and Chat, User-Generated Content, Social Media = yes; Social Media Age Restricted / Age Assurance / Advertising / Gambling / Dating / Location / Web Access = no; all content descriptors NONE; override NONE.
+- App Privacy: **Published** — 7 data types (Name, Email Address, Phone Number, Photos or Videos, Audio Data, Other User Content, User ID), all used for App Functionality, linked to user's identity, not used for tracking. Full JSON in `store-assets/app_privacy_details.json`.
+- App Review information (iOS + macOS): demo account `appreview@ummah-sync.space` / `UmmahSync#Review2026`, contact Saad Bin Farrukh (+92-345-3204802, saad@sbf-consultancy.net), notes describing permissions, no IAP/ads/analytics, account deletion path.
+- Export compliance: `ITSAppUsesNonExemptEncryption=false` in Info.plist; iOS build 11 accepted as VALID with `usesNonExemptEncryption=false`.
+
+## CI / signing notes (Apple)
+
+- GitHub Actions macOS builds now run on `macos-26-intel` runners with **Xcode 26.6 / iOS 26.5 SDK** (Apple requires SDK 26+ for uploads; Xcode 16.4 builds are rejected).
+- PKCS#12 certificates imported by macOS `security import` must use legacy 3DES/SHA1 encryption; OpenSSL 3 default PBES2/AES-256 p12 files fail with "MAC verification failed". GitHub secrets therefore hold the `*-legacy.p12` certificates from `C:\Users\saadf\.git-pub\gitpub-ci-certs` and the provisioning profiles from `C:\Users\saadf\.ummah-sync\profiles`.
+- macOS workflow adds `build.keychain` to the user keychain search list so Tauri's internal codesign step finds the Apple Distribution identity; the subsequent explicit `codesign --entitlements src-tauri/Entitlements.plist` step signs the final app.
+- iOS build took ~6 minutes; macOS universal release build ~15 minutes on the Intel runner.
+
+## Follow-ups
+
+- After App Store approval: rotate `appreview@ummah-sync.space` password and update review notes if desired.
+- Add `PAK_LLM_API_KEY` to Vercel (and Render if needed) to enable live Pak-LLM inference instead of deterministic fallback.
+- Upgrade Firebase to Blaze and deploy `storage.rules` to enable cross-device attachment uploads (currently local blob fallback on Spark plan).
+- Optionally exclude China mainland from Play/Store availability or complete required filings if distribution there is needed.
