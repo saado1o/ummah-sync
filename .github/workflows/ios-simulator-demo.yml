@@ -1,0 +1,211 @@
+name: iOS Simulator App Review Demo Recording
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    name: Build iOS app for simulator and record demo flow
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    env:
+      APP_COMMIT: "5f575915579e21c0b8faa16fc3a7fef722dc8de8"
+      DEMO_EMAIL: "iosdemo-${{ github.run_id }}@ummah-sync.space"
+      DEMO_PASSWORD: "ReviewDemo#2026"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_COMMIT }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build web assets and sync Capacitor iOS
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+          npx cap sync ios
+          # Accessibility-only patch so Appium/Maestro can target the send button (no visual change).
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/components/chat/ChatApp.jsx')
+          t = p.read_text(encoding='utf-8')
+          t = t.replace('data-testid="send-message-btn" className="send-btn"', 'data-testid="send-message-btn" aria-label="Send message" className="send-btn"')
+          p.write_text(t, encoding='utf-8')
+          print('patched send button aria-label:', 'aria-label="Send message"' in t)
+          PY
+          npm run build
+          npx cap sync ios
+
+      - name: Boot iPhone simulator and build app
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available | grep -E '^\s+iPhone' | head -n 1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
+          echo "Simulator UDID: $UDID"
+          xcrun simctl list devices available | grep -E 'iPhone' | head -n 5
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          security list-keychains -d user -s login.keychain-db || true
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination "id=$UDID" \
+            -derivedDataPath build/ios-sim build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build-sim.log | tail -n 30
+          APP_PATH=$(find build/ios-sim/Build/Products -maxdepth 3 -name 'App.app' -type d | head -n 1)
+          echo "APP_PATH=$APP_PATH"
+          test -n "$APP_PATH"
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+          xcrun simctl install "$UDID" "$APP_PATH"
+          xcrun simctl launch "$UDID" space.ummahsync.app || true
+          sleep 4
+
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.maestro/bin:$PATH"
+          maestro --version
+
+      - name: Write Maestro flow
+        run: |
+          cat > review-demo-flow.yaml <<'YAML'
+          appId: space.ummahsync.app
+          env:
+            EMAIL: ${DEMO_EMAIL}
+            PASSWORD: ${DEMO_PASSWORD}
+          ---
+          - launchApp:
+              clearState: true
+          - extendedWaitUntil:
+              visible: "Welcome Back to Ummah Sync"
+              timeout: 45000
+          - takeScreenshot: 01-login
+          - tapOn: "Need an account? Register here"
+          - extendedWaitUntil:
+              visible: "Create Your Ummah Sync Account"
+              timeout: 15000
+          - tapOn: "Email Address"
+          - inputText: ${EMAIL}
+          - tapOn: "Password"
+          - inputText: ${PASSWORD}
+          - hideKeyboard
+          - tapOn: "Register with Email"
+          - waitForAnimationToEnd:
+              timeout: 15000
+          - runFlow:
+              when:
+                visible: "App Permissions Setup"
+              commands:
+                - takeScreenshot: 02-onboarding-permissions
+                - tapOn: "Continue to Ummah Sync"
+          - extendedWaitUntil:
+              visible: "SBF Global Team"
+              timeout: 45000
+          - takeScreenshot: 03-chat-list
+          - tapOn:
+              text: "SBF Global Team"
+              index: 0
+          - waitForAnimationToEnd:
+              timeout: 5000
+          - extendedWaitUntil:
+              visible: "Type a message or @Pak-LLM..."
+              timeout: 20000
+          - takeScreenshot: 04-global-chat
+          - tapOn: "Type a message or @Pak-LLM..."
+          - inputText: "As-salamu alaykum from the Ummah Sync App Review demo!"
+          - hideKeyboard
+          - tapOn: "Send message"
+          - waitForAnimationToEnd:
+              timeout: 4000
+          - extendedWaitUntil:
+              visible: "As-salamu alaykum from the Ummah Sync App Review demo!"
+              timeout: 20000
+          - takeScreenshot: 05-message-sent
+          - tapOn:
+              text: "Report message"
+              index: 0
+          - extendedWaitUntil:
+              visible: "Report Message"
+              timeout: 15000
+          - takeScreenshot: 06-report-modal
+          - tapOn: "Submit Report"
+          - extendedWaitUntil:
+              visible: "Thank you.*"
+              timeout: 20000
+          - takeScreenshot: 07-report-confirmation
+          - tapOn: "Close"
+          - waitForAnimationToEnd:
+              timeout: 4000
+          - tapOn:
+              text: "Block sender"
+              index: 0
+          - waitForAnimationToEnd:
+              timeout: 4000
+          - takeScreenshot: 08-after-block
+          - tapOn: "Settings"
+          - extendedWaitUntil:
+              visible: "Profile, Privacy & 2FA Settings"
+              timeout: 15000
+          - takeScreenshot: 09-settings
+          - scrollUntilVisible:
+              element:
+                text: "Delete Account & Data"
+              direction: DOWN
+              timeout: 20000
+          - tapOn: "Delete Account & Data"
+          - extendedWaitUntil:
+              visible: "Delete Permanently"
+              timeout: 15000
+          - takeScreenshot: 10-delete-account
+          - tapOn: "Delete Permanently"
+          - extendedWaitUntil:
+              visible: "Welcome Back to Ummah Sync"
+              timeout: 45000
+          - takeScreenshot: 11-account-deleted
+          YAML
+          sed -i '' 's/^          //' review-demo-flow.yaml
+          cat review-demo-flow.yaml
+
+      - name: Record simulator screen while running Maestro flow
+        run: |
+          set -uo pipefail
+          export PATH="$HOME/.maestro/bin:$PATH"
+          mkdir -p build/demo
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force build/demo/ummah-sync-ios-review-demo.mp4 > build/demo/record.log 2>&1 &
+          REC_PID=$!
+          sleep 3
+          maestro test review-demo-flow.yaml > build/demo/maestro.log 2>&1
+          MAESTRO_RC=$?
+          sleep 3
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          tail -n 80 build/demo/maestro.log || true
+          ls -la build/demo
+          python3 - <<'PY'
+          import json, subprocess, sys
+          p = subprocess.run(['xcrun','simctl','list','devices','available','-j'], capture_output=True, text=True)
+          # best-effort hierarchy dump for debugging
+          PY
+          exit $MAESTRO_RC
+
+      - name: Upload demo artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-review-demo
+          path: |
+            build/demo/**/*
+            build-sim.log
+          if-no-files-found: warn
+          retention-days: 7
