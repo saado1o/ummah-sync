@@ -144,13 +144,12 @@ jobs:
           - inputText: ${EMAIL}
           - tapOn: "Password"
           - inputText: ${PASSWORD}
-          - tapOn: "Create Your Ummah Sync Account"
-          - tapOn: "Register with Email"
+          - pressKey: Enter
           - extendedWaitUntil:
               visible: "App Permissions Setup"
               timeout: 30000
           - takeScreenshot: 02-onboarding-permissions
-          - tapOn: "Continue to Ummah Sync"
+          - tapOn: "Close permissions setup"
           - extendedWaitUntil:
               visible: "SBF Global Team"
               timeout: 30000
@@ -218,8 +217,7 @@ jobs:
           - inputText: "appreview@ummah-sync.space"
           - tapOn: "Password"
           - inputText: "UmmahSync#Review2026"
-          - tapOn: "Welcome Back to Ummah Sync"
-          - tapOn: "Login with Email"
+          - pressKey: Enter
           - extendedWaitUntil:
               visible: "SBF Global Team"
               timeout: 45000
@@ -227,10 +225,17 @@ jobs:
               when:
                 visible: "App Permissions Setup"
               commands:
-                - tapOn: "Continue to Ummah Sync"
+                - tapOn: "Close permissions setup"
           - waitForAnimationToEnd:
               timeout: 5000
           - takeScreenshot: 12-demo-account-login
+          - tapOn:
+              text: "SBF Global Team"
+              index: 0
+          - extendedWaitUntil:
+              visible: "Type a message or @Pak-LLM..."
+              timeout: 20000
+          - takeScreenshot: 13-demo-account-chat
           YAML
           sed -i '' 's/^          //' review-demo-flow.yaml
           cat review-demo-flow.yaml
@@ -239,45 +244,50 @@ jobs:
         run: |
           set -uo pipefail
           export PATH="$HOME/.maestro/bin:$PATH"
-          mkdir -p build/demo/maestro-output
-          # Start recordVideo from Python with SIGINT reset to default so the
-          # backgrounded process can be stopped gracefully and finalize the MP4.
-          rm -f build/demo/record.stop
-          python3 - "$UDID" build/demo/ummah-sync-ios-review-demo.mp4 <<'PY' &
-          import subprocess, sys, signal, os, time
-          udid, out = sys.argv[1], sys.argv[2]
-          log = open('build/demo/record.log', 'w')
-          p = subprocess.Popen(['xcrun', 'simctl', 'io', udid, 'recordVideo', '--codec=h264', '--force', out], stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-          open('build/demo/rec.pid', 'w').write(str(p.pid))
-          while p.poll() is None:
-              if os.path.exists('build/demo/record.stop'):
-                  try: os.killpg(os.getpgid(p.pid), signal.SIGINT)
-                  except ProcessLookupError: pass
-                  break
-              time.sleep(0.5)
-          try: rc = p.wait(timeout=20)
-          except subprocess.TimeoutExpired:
-              try: os.killpg(os.getpgid(p.pid), signal.SIGTERM)
-              except ProcessLookupError: pass
-              rc = p.wait()
-          log.close()
-          sys.exit(rc)
+          mkdir -p build/demo/maestro-output build/demo/frames
+          rm -f build/demo/frames/*.png build/demo/record.stop build/demo/ummah-sync-ios-review-demo.mp4
+          # Capture simulator screenshots continuously and encode to MP4 with ffmpeg.
+          # This avoids simctl recordVideo leaving unfinalized .sb-* files when
+          # the recording process is stopped from a non-interactive CI job.
+          python3 - "$UDID" <<'PY' &
+          import subprocess, sys, os, time
+          udid = sys.argv[1]
+          out_dir = 'build/demo/frames'
+          stop_file = 'build/demo/record.stop'
+          i = 0
+          while not os.path.exists(stop_file):
+              path = os.path.join(out_dir, f'frame_{i:05d}.png')
+              subprocess.run(['xcrun', 'simctl', 'io', udid, 'screenshot', path],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              i += 1
+              time.sleep(0.15)
+          print('captured frames:', i)
           PY
-          REC_WRAPPER=$!
-          sleep 4
+          REC_PID=$!
+          sleep 2
           maestro test review-demo-flow.yaml -e EMAIL="$DEMO_EMAIL" -e PASSWORD="$DEMO_PASSWORD" --test-output-dir build/demo/maestro-output > build/demo/maestro.log 2>&1
           MAESTRO_RC=$?
           sleep 2
           touch build/demo/record.stop
-          for i in $(seq 1 25); do kill -0 "$REC_WRAPPER" 2>/dev/null || break; sleep 1; done
-          if kill -0 "$REC_WRAPPER" 2>/dev/null; then kill -TERM "$REC_WRAPPER" 2>/dev/null || true; fi
-          wait "$REC_WRAPPER" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
           xcrun simctl io "$UDID" screenshot build/demo/end.png || true
-          cat build/demo/record.log || true
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            brew install ffmpeg
+          fi
+          FRAME_COUNT=$(ls build/demo/frames/frame_*.png 2>/dev/null | wc -l | tr -d ' ')
+          echo "Captured $FRAME_COUNT frames"
+          if [ "$FRAME_COUNT" -gt 1 ]; then
+            ffmpeg -y -framerate 2 -pattern_type glob -i 'build/demo/frames/frame_*.png' \
+              -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p" \
+              -c:v libx264 -preset veryfast -crf 23 -movflags +faststart \
+              build/demo/ummah-sync-ios-review-demo.mp4 > build/demo/ffmpeg.log 2>&1
+          fi
+          ls -la build/demo/frames | tail -n 3
+          ls -la build/demo
           mkdir -p build/demo/maestro-tests
           cp -R "$HOME/.maestro/tests/." build/demo/maestro-tests/ 2>/dev/null || true
           tail -n 100 build/demo/maestro.log || true
-          ls -la build/demo
+          rm -rf build/demo/frames
           exit $MAESTRO_RC
 
       - name: Upload demo artifacts
