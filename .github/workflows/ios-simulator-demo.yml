@@ -147,7 +147,7 @@ jobs:
           - inputText: ${EMAIL}
           - tapOn: "Password"
           - inputText: ${PASSWORD}
-          - hideKeyboard
+          - tapOn: "Create Your Ummah Sync Account"
           - tapOn: "Register with Email"
           - waitForAnimationToEnd:
               timeout: 15000
@@ -172,8 +172,7 @@ jobs:
           - takeScreenshot: 04-global-chat
           - tapOn: "Type a message or @Pak-LLM..."
           - inputText: "As-salamu alaykum from the Ummah Sync App Review demo!"
-          - hideKeyboard
-          - tapOn: "Send message"
+          - pressKey: Enter
           - waitForAnimationToEnd:
               timeout: 4000
           - extendedWaitUntil:
@@ -225,7 +224,7 @@ jobs:
           - inputText: "appreview@ummah-sync.space"
           - tapOn: "Password"
           - inputText: "UmmahSync#Review2026"
-          - hideKeyboard
+          - tapOn: "Welcome Back to Ummah Sync"
           - tapOn: "Login with Email"
           - extendedWaitUntil:
               visible: "SBF Global Team"
