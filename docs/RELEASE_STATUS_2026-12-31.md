@@ -50,15 +50,20 @@
 - **Cloud Backup to git-pub.space**: SBF Account users can opt in (explicit consent) and back up profile, chat history, settings, and media to git-pub.space. Backend tables/API live on Render; BFF routes add automatic token refresh; Settings UI supports manual/daily/weekly schedule, media toggle, backup/restore/delete, automatic due backup, and delete-all. Verified live with SBF test account (backup, list, restore).
 - **Pak-LLM live connection fixed**: corrected endpoint to `https://pak-llm.com/api/v1` with `Origin: https://pak-llm.com`; configured live keys/webhook secret in Vercel; serverless streaming now wraps reliable non-streaming completions; `VITE_BACKEND_URL` corrected to `https://ummah-sync.space`; live chat verified returning real model responses instead of local fallback. Signed webhook verified live.
 - **Zara Voice AI**: dedicated `PAK_LLM_ZARA_API_KEY` and `PAK_LLM_ZARA_WEBHOOK_SECRET` configured in Vercel; voice catalog path corrected (`/api/voice/models`); Voice turn/synthesize live verified; `/api/webhooks/zara` signed webhook verified live.
+- **Zara Voice AI × Pak-LLM AI voice notes (new)**: the mic button in the Pak-LLM AI chat now records a voice note, captures the live speech transcript (Web Speech API with server transcription fallback), gets the Pak-LLM AI answer, and synthesizes it through Zara Voice AI as a playable AI voice-note reply with text. Regular chats keep standard voice notes; `@Pak-LLM` voice mentions and browser speech synthesis fallback are also supported.
+- **Cloud Backup reliability fixes (new)**:
+  - Persisted SBF OAuth rotating refresh tokens, revoked token families, and local subject mappings in the git-pub.space database so backup calls keep working after Render restarts/redeploys and after the 15-minute SBF access-token lifetime.
+  - Serialized backup requests per tab so parallel settings/list calls can never race refresh-token rotation (which previously triggered SBF token-family revocation and 401s).
+  - Added BFF refresh deduplication, automatic retry for transient Render 502/503/504 gateway responses, friendlier temporary-unavailable messages, and a "Reconnect SBF Account" action when the session expires.
 - **Login / navbar polish**: one primary "Continue with SBF Account" button with SBF Consultancy mark, minimal card with SBF wordmark, other sign-in methods collapsed behind "Other sign-in options"; navbar CTA text changed to "Open App".
 - **WhatsApp parity audit**: added `docs/WHATSAPP_GAP_ANALYSIS.md` and Playwright audit suite covering chat list/search/new chat types, pin/mute/archive/clear, reply/react/edit/star/pin/poll/disappearing messages, status, calls, safety number, profile settings/theme, permissions, plus cloud backup tests.
 
 ## Verification
 
-- Unit tests: `node --test tests/unit/*.test.mjs` (SBF OIDC, Pak-LLM client/webhook, cloud backup service) — **20 passed**.
-- Full Playwright suite: **91 passed, 5 skipped** (2 live visual audit + 3 desktop-only WhatsApp audit tests skipped on mobile; mobile parity covered by `whatsapp-complete-features.spec.js` and `cloud-backup.spec.js`).
-- New Playwright audits: cloud backup (desktop + mobile), WhatsApp parity feature audit (desktop), Pak-LLM live/mock streaming and webhooks.
-- Live checks: SBF signup/signin/signout, cloud backup enable/backup/restore, Pak-LLM real model response, Pak-LLM + Zara signed webhooks, Voice models/turn.
+- Unit tests: `node --test tests/unit/*.test.mjs` (SBF OIDC, Pak-LLM client/webhook, cloud backup service including request serialization) — **21 passed**.
+- Full Playwright suite: **97 passed, 5 skipped** (2 live visual audit + 3 desktop-only WhatsApp audit tests skipped on mobile; mobile parity covered by `whatsapp-complete-features.spec.js`, `cloud-backup.spec.js`, and `zara-voice-ai.spec.js`).
+- New Playwright audits: `tests/e2e/zara-voice-ai.spec.js` (mic → voice note → Pak-LLM answer → Zara voice output, desktop + mobile), cloud backup consent/backup/restore/delete + session-expired reconnect action (desktop + mobile), WhatsApp parity feature audit (desktop), Pak-LLM live/mock streaming and webhooks.
+- Live checks: SBF signup/signin/signout, live cloud backup enable/backup/restore on `ummahreview2027x9@git-pub.space` (backup 881 B, restore 2 messages), live voice-note flow on `https://ummah-sync.space` (real Pak-LLM answer text + Zara `audio/mpeg` output), Pak-LLM real model response, Pak-LLM + Zara signed webhooks, Voice models/synthesize/turn.
 - Live checks: SBF signup → app → signout → signin; Firebase email login → signout; Google popup opens/cancels with friendly error; SBF IdP token endpoint accepts client credentials; Apple/Google/Microsoft store pages live.
 
 ## Follow-ups

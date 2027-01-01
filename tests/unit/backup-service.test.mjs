@@ -10,6 +10,7 @@ import {
   buildCloudBackupPayload,
   applyRestoredMediaToSnapshot,
   isSbfBackupUser,
+  serializeBackupRequest,
 } from '../../src/services/backup.js';
 
 test('backup service base64/data-url and gzip snapshot helpers round-trip', async () => {
@@ -68,4 +69,24 @@ test('isSbfBackupUser recognizes SBF sessions and rejects anonymous or Firebase 
   assert.equal(isSbfBackupUser(null), false);
   assert.equal(isSbfBackupUser({ provider: 'firebase' }), false);
   assert.equal(isSbfBackupUser({ provider: 'sbf-account', sub: 'sbf_u_1' }), true);
+});
+
+test('backup requests are serialized per tab so SBF refresh-token rotation never races', async () => {
+  const order = [];
+  const first = serializeBackupRequest(async () => {
+    order.push('start-1');
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    order.push('end-1');
+    return 1;
+  });
+  const second = serializeBackupRequest(async () => {
+    order.push('start-2');
+    return 2;
+  });
+  const third = serializeBackupRequest(async () => {
+    order.push('start-3');
+    return 3;
+  });
+  assert.deepEqual(await Promise.all([first, second, third]), [1, 2, 3]);
+  assert.deepEqual(order, ['start-1', 'end-1', 'start-2', 'start-3']);
 });

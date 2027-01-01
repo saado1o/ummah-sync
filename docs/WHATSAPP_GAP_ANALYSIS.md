@@ -20,7 +20,7 @@ This audit compares Ummah Sync's shipping web/PWA app (and native shells) featur
 | Account deletion | Delete account & data | **Implemented** | Deletes profile/messages, Firebase Auth user (with Google re-auth), or clears SBF BFF session. |
 | **Cloud chat backup** | Encrypted chat + media backup with explicit consent, restore, delete | **Newly implemented** | SBF Account users get encrypted backups stored on git-pub.space (Postgres + encrypted blobs): profile, chats, full message history, starred/call/safety state, and media (photos/voice/files) transferred in chunks. Explicit consent required server-side; schedule (manual/daily/weekly), media toggle, backup/restore/delete, and automatic due-backup check. |
 | AI assistant | Meta AI-style assistant in chats | **Implemented & fixed live** | Pak-LLM v3.0 Ummah chat now connected to the live model via server-side proxy (no browser secrets), reliable SSE streaming with retry/warmup, quick compose chips, @Pak-LLM mentions, Incognito AI mode. |
-| Voice AI assistant | Voice transcription / spoken conversation | **Implemented (API + webhook)** | Zara Voice AI dedicated key (`PAK_LLM_ZARA_API_KEY`) and webhook secret configured; `/api/ai/voice` supports models, transcribe, synthesize, and Zara persona turn; `/api/webhooks/zara` verified live. Voice notes already work in chat. |
+| Voice AI assistant | Voice transcription / spoken conversation | **Implemented & integrated** | Zara Voice AI dedicated key (`PAK_LLM_ZARA_API_KEY`) and webhook secret configured; `/api/ai/voice` supports models, transcribe, synthesize, and Zara persona turn with resilient fallbacks; `/api/webhooks/zara` verified live. In Pak-LLM AI chat, the mic button records a voice note, captures/transcribes speech, gets the Pak-LLM AI answer, and replies with a synthesized Zara voice note (MP3) plus text; browser TTS/silent-audio fallback keeps E2E/offline flows working. |
 | Navigation CTA | Open app | **Updated** | Navbar/mobile CTA wording changed from "Open Web App" to "Open App". |
 | Linked devices / multi-device | Companion devices, desktop mirror | **Partial / roadmap** | Web + native shells share the same web codebase; independent device linking and live multi-device message fan-out are 1.0.1 roadmap. |
 | Native social auth | Google/Apple/Facebook one-tap on mobile | **Partial / roadmap** | Google web auth works; native Google and Sign in with Apple SDK parity planned for 1.0.1. |
@@ -44,8 +44,10 @@ This audit compares Ummah Sync's shipping web/PWA app (and native shells) featur
    - Navbar CTA renamed to "Open App".
 4. **Automated verification**
    - `tests/e2e/whatsapp-feature-audit.spec.js` covers chat list management, new chat types, rich messaging, status, calls, safety number, settings/theme and permissions.
-   - `tests/e2e/cloud-backup.spec.js` covers consent gating, encrypted snapshot + chunked media backup, history listing, restore, and delete against mocked git-pub API.
-   - `tests/unit/backup-service.test.mjs` covers base64/gzip snapshot codec, media extraction/restoration, and secret stripping.
+   - `tests/e2e/cloud-backup.spec.js` covers consent gating, encrypted snapshot + chunked media backup, history listing, restore, delete against mocked git-pub API, and the session-expired "Reconnect SBF Account" action.
+   - `tests/e2e/zara-voice-ai.spec.js` covers mic recording in Pak-LLM AI chat → voice note with transcript → Pak-LLM AI reply → Zara synthesized voice output (audio bubble), plus regular-chat voice notes staying non-AI.
+   - `tests/unit/backup-service.test.mjs` covers base64/gzip snapshot codec, media extraction/restoration, secret stripping, and serialized backup requests (refresh-rotation safety).
+   - Live cloud backup reliability: git-pub.space persists SBF refresh tokens/revocations/local subjects across restarts; the BFF retries transient Render 502s and serializes client backup requests so parallel calls cannot race SBF refresh-token rotation.
 
 ## Remaining roadmap
 

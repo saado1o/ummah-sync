@@ -280,4 +280,44 @@ test.describe('Cloud Backup to git-pub.space via SBF Account', () => {
     await expect(page.getByTestId('backup-message')).toContainText(/Backup deleted/i);
     expect(state.backups.length).toBe(0);
   });
+
+  test('Shows a clear reconnect action when the SBF session expires during backup', async ({ page }) => {
+    await page.route('**/firestore.googleapis.com/**', (route) => route.abort());
+    await page.route('**/api/auth/session', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          authenticated: true,
+          user: {
+            uid: 'sbf_expired_user',
+            sub: 'sbf_expired_user',
+            email: 'expired.tester@git-pub.space',
+            displayName: 'Expired Tester',
+            photoURL: '',
+            emailVerified: true,
+            provider: 'sbf-account',
+          },
+        }),
+      });
+    });
+    await page.route('**/api/backup**', async (route) => {
+      await route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Your SBF Account session expired. Please sign in with SBF again.' }),
+      });
+    });
+
+    await page.goto('/app');
+    await expect(page.getByTestId('chat-list')).toBeVisible();
+    const permissionsClose = page.getByRole('button', { name: 'Close permissions setup' });
+    if (await permissionsClose.count()) await permissionsClose.first().click();
+    await page.locator('button[title="Settings"]:visible').first().click();
+    await expect(page.getByTestId('cloud-backup-section')).toBeVisible();
+    await expect(page.getByTestId('backup-error')).toContainText(/session expired/i);
+    const reconnect = page.getByTestId('backup-reconnect-sbf');
+    await expect(reconnect).toBeVisible();
+    await expect(reconnect).toHaveAttribute('href', '/api/auth/login?mode=signin&next=%2Fapp');
+  });
 });
