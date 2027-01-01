@@ -764,7 +764,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         setShowModal(null);
         if (onDemoLogout) onDemoLogout();
       } else {
-        await logoutSbfSession();
+        logoutSbfSession().catch(() => {});
         if (auth.currentUser) await signOut(auth).catch(() => {});
         setShowModal(null);
         if (onDemoLogout) onDemoLogout();
@@ -1087,14 +1087,13 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setStatusText('');
   };
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
     setShowAccountMenu(false);
-    if (isDemo && onDemoLogout) {
-      onDemoLogout();
-      return;
-    }
-    await logoutSbfSession();
+    // Clear the local session immediately so sign-out is never blocked by a
+    // cold-started serverless function; SBF cookie revocation completes async.
     if (onDemoLogout) onDemoLogout();
+    if (isDemo) return;
+    logoutSbfSession().catch(() => {});
   };
 
   // Inactivity Auto-Lock & Privacy Blur on Tab Hide (NIST / OWASP / PECA)

@@ -71,11 +71,14 @@ export function startSbfAuth(mode = 'signin', next = '/app') {
 }
 
 export async function logoutSbfSession() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json' },
+      signal: controller.signal,
     });
     if (res.ok) {
       const data = await res.json();
@@ -83,6 +86,8 @@ export async function logoutSbfSession() {
     }
   } catch {
     // ignore network failure and still clear client view
+  } finally {
+    clearTimeout(timer);
   }
   return { ok: true, redirectTo: '/app' };
 }
