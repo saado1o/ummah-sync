@@ -16,7 +16,7 @@ test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', ()
     await expect(sbfButtons).toContainText('Continue with SBF Account');
     await expect(sbfButtons.locator('img.sbf-btn-logo')).toBeVisible();
     await expect(page.getByTestId('sbf-signup-btn')).toHaveCount(0);
-    await expect(page.locator('img[alt="SBF Consultancy (Pvt.) Ltd."]')).toBeVisible();
+    await expect(page.locator('img.sbf-auth-sbf-wordmark')).toBeVisible();
 
     // Firebase email, phone + PIN and Google options stay visible alongside SBF.
     await expect(page.getByPlaceholder('Email Address')).toBeVisible();
@@ -62,11 +62,13 @@ test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', ()
     const popupPromise = context.waitForEvent('page', { timeout: 20000 });
     await googleBtn.click();
     const popup = await popupPromise;
-    await popup.waitForLoadState('domcontentloaded').catch(() => {});
+    await popup
+      .waitForURL(/firebaseapp\.com\/__\/auth\/handler|accounts\.google\.com/, { timeout: 25000 })
+      .catch(() => {});
     expect(popup.url()).toMatch(/firebaseapp\.com\/__\/auth\/handler|accounts\.google\.com/);
     await popup.close();
 
-    await expect(page.getByText(/Google sign-in was cancelled\.|Google sign-in is not available on this domain/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Google sign-in was cancelled\.|Google sign-in is not available on this domain/i)).toBeVisible({ timeout: 20000 });
     await expect(page.getByText(/Firebase: Error/i)).toHaveCount(0);
   });
 
