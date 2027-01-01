@@ -18,10 +18,22 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
 
   try {
     const body = await readJsonBody(req);
-    const messages = validateChatMessages(body.messages, body.prompt) as ChatCompletionRequest['messages'];
+    const inputText = typeof body.input === 'string' ? body.input : undefined;
+    const messages = validateChatMessages(body.messages, body.prompt ?? inputText) as ChatCompletionRequest['messages'];
     const model = (validateModel(body.model) as ChatCompletionRequest['model']) ?? 'pak-llm-v3-ummah';
     const stream = body.stream === true;
     const incognito = body.incognito === true;
+    const guidelines =
+      body.guidelines && typeof body.guidelines === 'object' && !Array.isArray(body.guidelines)
+        ? {
+            tone: typeof (body.guidelines as Record<string, unknown>).tone === 'string'
+              ? String((body.guidelines as Record<string, unknown>).tone).slice(0, 64)
+              : undefined,
+            style: typeof (body.guidelines as Record<string, unknown>).style === 'string'
+              ? String((body.guidelines as Record<string, unknown>).style).slice(0, 64)
+              : undefined,
+          }
+        : undefined;
     const temperature = typeof body.temperature === 'number' && body.temperature >= 0 && body.temperature <= 2
       ? body.temperature
       : undefined;
@@ -32,6 +44,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
       sendJson(res, 200, {
         model,
         incognito,
+        guidelines,
         fallback: true,
         choices: [{ index: 0, message: { role: 'assistant', content: `As-salamu alaykum! Pak-LLM AI (${model}) proxy is ready. Configure PAK_LLM_API_KEY for live inference. Prompt received: "${lastUser.slice(0, 200)}".` } }],
       });
@@ -39,7 +52,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     }
 
     if (stream) {
-      const upstream = await client.streamChatCompletions({ model, messages, stream: true, temperature, incognito });
+      const upstream = await client.streamChatCompletions({ model, messages, input: inputText, guidelines, stream: true, temperature, incognito });
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -56,7 +69,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
       return;
     }
 
-    const data = await client.chatCompletions({ model, messages, stream: false, temperature, incognito });
+    const data = await client.chatCompletions({ model, messages, input: inputText, guidelines, stream: false, temperature, incognito });
     sendJson(res, 200, data);
   } catch (err) {
     handleRouteError(res, 'Pak-LLM chat', err);

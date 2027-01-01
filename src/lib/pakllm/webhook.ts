@@ -5,6 +5,7 @@ export type PakLlmWebhookEventType =
   | 'voice.synthesized'
   | 'voice.transcribed'
   | 'voice.turn_completed'
+  | 'voice.call_ended'
   | 'search.completed'
   | 'rag.enriched'
   | 'workflow.completed';
@@ -30,6 +31,7 @@ const SUPPORTED_EVENTS = new Set<string>([
   'voice.synthesized',
   'voice.transcribed',
   'voice.turn_completed',
+  'voice.call_ended',
   'search.completed',
   'rag.enriched',
   'workflow.completed',
@@ -41,21 +43,29 @@ const MAX_CACHE_SIZE = 2000;
 
 /**
  * Verifies the `x-pakllm-signature-256` header using HMAC-SHA256 + timingSafeEqual.
- * Strips any optional `sha256=` prefix before constant-time comparison.
+ * Supports both timestamped signatures (`HMAC-SHA256(secret, timestamp + rawBody)`)
+ * when `x-pakllm-timestamp` is provided and direct raw-body signatures, stripping
+ * any optional `sha256=` prefix before constant-time comparison.
  */
 export function verifyPakLlmSignature(
   rawBody: string | Buffer,
   signatureHeader: string | string[] | undefined,
-  secret: string | undefined
+  secret: string | undefined,
+  timestampHeader?: string | string[] | undefined
 ): boolean {
   if (!secret || !signatureHeader) return false;
   const headerVal = Array.isArray(signatureHeader) ? signatureHeader[0] : signatureHeader;
   const providedHex = headerVal.trim().replace(/^sha256=/i, '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(providedHex)) return false;
 
+  const tsVal = Array.isArray(timestampHeader) ? timestampHeader[0] : timestampHeader;
+  const payload = tsVal
+    ? `${tsVal.trim()}${Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody}`
+    : rawBody;
+
   const expectedHex = crypto
     .createHmac('sha256', secret)
-    .update(rawBody)
+    .update(payload)
     .digest('hex');
 
   const providedBuf = Buffer.from(providedHex, 'hex');
@@ -65,8 +75,15 @@ export function verifyPakLlmSignature(
   return crypto.timingSafeEqual(providedBuf, expectedBuf);
 }
 
-export function computePakLlmSignature(rawBody: string | Buffer, secret: string): string {
-  return `sha256=${crypto.createHmac('sha256', secret).update(rawBody).digest('hex')}`;
+export function computePakLlmSignature(
+  rawBody: string | Buffer,
+  secret: string,
+  timestamp?: string
+): string {
+  const payload = timestamp
+    ? `${timestamp}${Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody}`
+    : rawBody;
+  return `sha256=${crypto.createHmac('sha256', secret).update(payload).digest('hex')}`;
 }
 
 export async function dispatchPakLlmWebhookEvent(

@@ -29,9 +29,16 @@ export interface PakLlmModelsResponse {
   data: PakLlmModelInfo[];
 }
 
+export interface ChatCompletionGuidelines {
+  tone?: string;
+  style?: string;
+}
+
 export interface ChatCompletionRequest {
   model?: PakLlmModelId;
-  messages: PakLlmChatMessage[];
+  messages?: PakLlmChatMessage[];
+  input?: string;
+  guidelines?: ChatCompletionGuidelines;
   stream?: boolean;
   temperature?: number;
   max_tokens?: number;
@@ -54,9 +61,11 @@ export interface ChatCompletionResponse {
 }
 
 export interface VoiceTranscribeRequest {
+  audio?: string;
   audioBase64?: string;
   audioUrl?: string;
   language?: string;
+  format?: 'text' | 'json' | 'srt' | 'vtt' | string;
   mimeType?: string;
 }
 
@@ -201,6 +210,7 @@ export class PakLlmClient {
     }
     return {
       Authorization: `Bearer ${this.apiKey}`,
+      'x-api-key': this.apiKey,
       'Content-Type': 'application/json',
       Origin: this.origin,
       ...extra,
@@ -221,7 +231,12 @@ export class PakLlmClient {
     } = {}
   ): Promise<Response> {
     const method = options.method ?? 'POST';
-    const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+    const rawPath = path.startsWith('/') ? path : `/${path}`;
+    const normalizedPath =
+      this.baseUrl.endsWith('/v1') && rawPath.startsWith('/api/v1/')
+        ? rawPath.slice('/api/v1'.length)
+        : rawPath;
+    const url = `${this.baseUrl}${normalizedPath}`;
     const timeoutMs = options.timeoutMs ?? this.timeoutMs;
     let lastError: unknown;
 
@@ -306,16 +321,24 @@ export class PakLlmClient {
     return this.requestJson<PakLlmModelsResponse>('/api/v1/models', { method: 'GET' });
   }
 
-  // 2. Chat Completions (standard & streaming)
+  // 2. Chat Completions (standard, Pak-LLM v3.0 input+guidelines, & streaming)
   public chatCompletions(req: ChatCompletionRequest): Promise<ChatCompletionResponse> {
     const extraHeaders: Record<string, string> = {};
     if (req.incognito) extraHeaders['X-Zero-Retention'] = 'true';
+    const resolvedMessages =
+      Array.isArray(req.messages) && req.messages.length > 0
+        ? req.messages
+        : req.input
+          ? [{ role: 'user' as const, content: req.input }]
+          : [];
     return this.requestJson<ChatCompletionResponse>('/api/v1/chat/completions', {
       method: 'POST',
       headers: extraHeaders,
       body: {
         model: req.model ?? 'pak-llm-v3-ummah',
-        messages: req.messages,
+        ...(resolvedMessages.length > 0 ? { messages: resolvedMessages } : {}),
+        ...(req.input !== undefined ? { input: req.input } : {}),
+        ...(req.guidelines !== undefined ? { guidelines: req.guidelines } : {}),
         stream: false,
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
         ...(req.max_tokens !== undefined ? { max_tokens: req.max_tokens } : {}),
@@ -326,13 +349,21 @@ export class PakLlmClient {
   public streamChatCompletions(req: ChatCompletionRequest): Promise<Response> {
     const extraHeaders: Record<string, string> = {};
     if (req.incognito) extraHeaders['X-Zero-Retention'] = 'true';
+    const resolvedMessages =
+      Array.isArray(req.messages) && req.messages.length > 0
+        ? req.messages
+        : req.input
+          ? [{ role: 'user' as const, content: req.input }]
+          : [];
     return this.requestRaw('/api/v1/chat/completions', {
       method: 'POST',
       headers: extraHeaders,
       timeoutMs: 60_000,
       body: {
         model: req.model ?? 'pak-llm-v3-ummah',
-        messages: req.messages,
+        ...(resolvedMessages.length > 0 ? { messages: resolvedMessages } : {}),
+        ...(req.input !== undefined ? { input: req.input } : {}),
+        ...(req.guidelines !== undefined ? { guidelines: req.guidelines } : {}),
         stream: true,
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
         ...(req.max_tokens !== undefined ? { max_tokens: req.max_tokens } : {}),
@@ -340,7 +371,11 @@ export class PakLlmClient {
     });
   }
 
-  // 3. Voice AI (34 regional languages + English)
+  // 3. Voice of Awam AI (34 regional languages + English)
+  public listVoiceModels<T = Record<string, unknown>>(): Promise<T> {
+    return this.requestJson<T>('/api/v1/voice/models', { method: 'GET' });
+  }
+
   public transcribeVoice<T = Record<string, unknown>>(req: VoiceTranscribeRequest): Promise<T> {
     return this.requestJson<T>('/api/v1/voice/transcribe', { method: 'POST', body: req });
   }

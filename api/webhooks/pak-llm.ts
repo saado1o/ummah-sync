@@ -55,9 +55,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       throw err;
     }
     const signatureHeader = req.headers['x-pakllm-signature-256'];
+    const timestampHeader = req.headers['x-pakllm-timestamp'];
     const secret = process.env.PAK_LLM_WEBHOOK_SECRET;
 
-    if (!verifyPakLlmSignature(rawBody, signatureHeader, secret)) {
+    if (!verifyPakLlmSignature(rawBody, signatureHeader, secret, timestampHeader)) {
       sendJson(res, 401, { error: 'Invalid or missing x-pakllm-signature-256 signature' });
       return;
     }

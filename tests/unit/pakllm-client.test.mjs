@@ -134,3 +134,60 @@ test('HMAC-SHA256 webhook verification accepts valid signatures, rejects tampere
   assert.equal(second.received, true);
   assert.equal(second.duplicate, true);
 });
+
+
+test('PakLlmClient supports https://api.pak-llm.com/v1, x-api-key header, input+guidelines, and Voice of Awam models', async () => {
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify({ ok: true, data: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+
+  const client = createPakLlmClient({
+    baseUrl: 'https://api.pak-llm.com/v1',
+    apiKey: 'pak_live_v3_test',
+    fetchImpl: mockFetch,
+  });
+
+  await client.chatCompletions({
+    input: 'Hello, how are you?',
+    model: 'pak-llm-v3-ummah',
+    guidelines: { tone: 'formal', style: 'professional' },
+  });
+  await client.listVoiceModels();
+  await client.transcribeVoice({ audio: 'https://example.com/audio.mp3', language: 'ur-PK', format: 'text' });
+
+  assert.equal(calls[0].url, 'https://api.pak-llm.com/v1/chat/completions');
+  assert.equal(calls[0].init.headers['x-api-key'], 'pak_live_v3_test');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer pak_live_v3_test');
+  const chatBody = JSON.parse(calls[0].init.body);
+  assert.equal(chatBody.input, 'Hello, how are you?');
+  assert.deepEqual(chatBody.guidelines, { tone: 'formal', style: 'professional' });
+
+  assert.equal(calls[1].url, 'https://api.pak-llm.com/v1/voice/models');
+  assert.equal(calls[2].url, 'https://api.pak-llm.com/v1/voice/transcribe');
+});
+
+test('Timestamped HMAC-SHA256 webhook verification (x-pakllm-timestamp + x-pakllm-signature-256) and voice.call_ended', async () => {
+  clearWebhookIdempotencyCache();
+  const secret = 'whsec_voice_of_awam_secret';
+  const timestamp = '1735700000';
+  const rawBody = JSON.stringify({
+    event: 'voice.call_ended',
+    data: { turn_id: '12345', text: 'As-salamu alaykum' },
+    timestamp: '2026-12-31T12:00:00.000Z',
+  });
+
+  const validSig = computePakLlmSignature(rawBody, secret, timestamp);
+  assert.equal(verifyPakLlmSignature(rawBody, validSig, secret, timestamp), true);
+  assert.equal(verifyPakLlmSignature(rawBody, validSig, secret, '9999999999'), false);
+  assert.equal(verifyPakLlmSignature(rawBody, 'sha256=deadbeef', secret, timestamp), false);
+
+  const dispatched = await dispatchPakLlmWebhookEvent(JSON.parse(rawBody), rawBody);
+  assert.equal(dispatched.received, true);
+  assert.equal(dispatched.eventType, 'voice.call_ended');
+  assert.equal(dispatched.handled, true);
+});
