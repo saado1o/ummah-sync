@@ -12,14 +12,11 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 75
     env:
-      APP_COMMIT: "633ba905e198f8aa8c369e8e12f6851ff4d8580b"
       DEMO_EMAIL: "iosdemo-${{ github.run_id }}@ummah-sync.space"
       DEMO_PASSWORD: "ReviewDemo#2026"
       MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.APP_COMMIT }}
 
       - uses: actions/setup-node@v4
         with:
@@ -43,8 +40,9 @@ jobs:
           p = Path('src/components/chat/ChatApp.jsx')
           t = p.read_text(encoding='utf-8')
           t = t.replace('data-testid="send-message-btn" className="send-btn"', 'data-testid="send-message-btn" aria-label="Send message" className="send-btn"')
+          t = t.replace('className="icon-btn" onClick={() => setMobileChatOpen(false)} style={{ marginRight: 6 }}', 'className="icon-btn" aria-label="Back to chats" onClick={() => setMobileChatOpen(false)} style={{ marginRight: 6 }}')
           p.write_text(t, encoding='utf-8')
-          print('patched send button aria-label:', 'aria-label="Send message"' in t)
+          print('patched accessibility labels:', 'aria-label="Send message"' in t, 'aria-label="Back to chats"' in t)
           PY
           npm run build
           npx cap sync ios
@@ -164,21 +162,37 @@ jobs:
               timeout: 20000
           - takeScreenshot: 04-global-chat
           - tapOn: "Type a message or @Pak-LLM..."
+          - runFlow:
+              when:
+                visible: "Continue"
+              commands:
+                - tapOn: "Continue"
           - inputText: "As-salamu alaykum from the Ummah Sync App Review demo!"
-          - pressKey: Enter
+          - tapOn: "Send message"
           - waitForAnimationToEnd:
               timeout: 4000
           - extendedWaitUntil:
               visible: "As-salamu alaykum from the Ummah Sync App Review demo!"
               timeout: 20000
           - takeScreenshot: 05-message-sent
+          - scrollUntilVisible:
+              element:
+                text: "Ummah Review Helper"
+              direction: UP
+              timeout: 15000
           - tapOn:
               text: "Report message"
-              index: 0
+              below:
+                text: "Ummah Review Helper"
           - extendedWaitUntil:
               visible: "Report Message"
               timeout: 15000
           - takeScreenshot: 06-report-modal
+          - scrollUntilVisible:
+              element:
+                text: "Submit Report"
+              direction: DOWN
+              timeout: 15000
           - tapOn: "Submit Report"
           - extendedWaitUntil:
               visible: "Thank you.*"
@@ -187,12 +201,22 @@ jobs:
           - tapOn: "Close"
           - waitForAnimationToEnd:
               timeout: 4000
+          - scrollUntilVisible:
+              element:
+                text: "Review Block Helper"
+              direction: DOWN
+              timeout: 15000
           - tapOn:
               text: "Block sender"
-              index: 0
+              below:
+                text: "Review Block Helper"
           - waitForAnimationToEnd:
               timeout: 4000
           - takeScreenshot: 08-after-block
+          - tapOn: "Back to chats"
+          - extendedWaitUntil:
+              visible: "Settings"
+              timeout: 15000
           - tapOn: "Settings"
           - extendedWaitUntil:
               visible: "Profile, Privacy & 2FA Settings"
@@ -265,6 +289,7 @@ jobs:
           PY
           REC_PID=$!
           sleep 2
+          set +e
           maestro test review-demo-flow.yaml -e EMAIL="$DEMO_EMAIL" -e PASSWORD="$DEMO_PASSWORD" --test-output-dir build/demo/maestro-output > build/demo/maestro.log 2>&1
           MAESTRO_RC=$?
           sleep 2

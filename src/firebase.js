@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { initializeAuth, browserLocalPersistence, browserSessionPersistence } from "firebase/auth";
+import { initializeAuth, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
@@ -23,6 +23,7 @@ const app = initializeApp(firebaseConfig);
 // leaving onAuthStateChanged silent and the app stuck on its loading screen.
 export const auth = initializeAuth(app, {
     persistence: [browserLocalPersistence, browserSessionPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver,
 });
 export const db = getFirestore(app);
 export const storage = getStorage(app);

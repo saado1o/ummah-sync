@@ -29,4 +29,23 @@ test.describe('Google Sign-In / Sign-Up via Firebase Auth', () => {
     await expect(page.getByText(/Private sign-in with Google, email, or phone \+ PIN/i)).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
+
+  test('Google button opens the Firebase OAuth popup and handles cancellation with a friendly message', async ({ page, context }) => {
+    await page.goto('/app');
+    const googleBtn = page.getByTestId('google-auth-btn');
+    await expect(googleBtn).toBeVisible();
+
+    const popupPromise = context.waitForEvent('page', { timeout: 20000 });
+    await googleBtn.click();
+    const popup = await popupPromise;
+    await popup.waitForLoadState('domcontentloaded').catch(() => {});
+    expect(popup.url()).toMatch(/firebaseapp\.com\/__\/auth\/handler|accounts\.google\.com/);
+    await popup.close();
+
+    // On localhost Firebase auth may complete to accounts.google.com (cancelled)
+    // or, when the test host is 127.0.0.1, report an unauthorized domain. Both
+    // must surface as a friendly message rather than a raw Firebase error.
+    await expect(page.getByText(/Google sign-in was cancelled\.|Google sign-in is not available on this domain/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/Firebase: Error/i)).toHaveCount(0);
+  });
 });

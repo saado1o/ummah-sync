@@ -30,6 +30,9 @@ function friendlyAuthError(err) {
       return 'Your browser blocked the Google sign-in window. Please allow pop-ups and try again.';
     case 'auth/operation-not-allowed':
       return 'Google sign-in is not enabled right now. Please use email or phone + PIN.';
+    case 'auth/argument-error':
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'Google sign-in is not available in this app shell. Please use email or phone + PIN.';
     case 'auth/unauthorized-domain':
       return 'Google sign-in is not available on this domain right now. Please use email or phone + PIN.';
     case 'auth/invalid-credential':
@@ -45,7 +48,20 @@ function friendlyAuthError(err) {
   }
 }
 
+function isNativeAuthShell() {
+  if (typeof window === 'undefined') return false;
+  const protocol = window.location?.protocol;
+  return Boolean(
+    window.Capacitor?.isNativePlatform?.() ||
+    window.__TAURI_INTERNALS__ ||
+    protocol === 'capacitor:' ||
+    protocol === 'tauri:' ||
+    protocol === 'ionic:'
+  );
+}
+
 export default function Login({ onDemoLogin }) {
+  const showGoogleAuth = !isNativeAuthShell();
   const [authMethod, setAuthMethod] = useState('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -294,48 +310,52 @@ export default function Login({ onDemoLogin }) {
           </p>
         )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1.1rem 0 0.85rem' }}>
-          <div style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
-          <span style={{ fontSize: '0.78rem', color: '#64748b' }}>or</span>
-          <div style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
-        </div>
+        {showGoogleAuth && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1.1rem 0 0.85rem' }}>
+              <div style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
+              <span style={{ fontSize: '0.78rem', color: '#64748b' }}>or</span>
+              <div style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
+            </div>
 
-        <button
-          type="button"
-          data-testid="google-auth-btn"
-          onClick={handleGoogleAuth}
-          disabled={loading || googleLoading}
-          style={{
-            width: '100%',
-            padding: '0.78rem',
-            backgroundColor: 'white',
-            color: '#1f2937',
-            border: '1px solid #cbd5e1',
-            borderRadius: 'var(--radius-md)',
-            fontWeight: 600,
-            fontSize: '0.95rem',
-            cursor: loading || googleLoading ? 'not-allowed' : 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-          }}
-        >
-          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-          </svg>
-          {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
-        </button>
-        <p style={{ textAlign: 'center', margin: '0.5rem 0 0', fontSize: '0.74rem', color: '#64748b' }}>
-          Sign in or create your Ummah Sync account with Google.
-        </p>
+            <button
+              type="button"
+              data-testid="google-auth-btn"
+              onClick={handleGoogleAuth}
+              disabled={loading || googleLoading}
+              style={{
+                width: '100%',
+                padding: '0.78rem',
+                backgroundColor: 'white',
+                color: '#1f2937',
+                border: '1px solid #cbd5e1',
+                borderRadius: 'var(--radius-md)',
+                fontWeight: 600,
+                fontSize: '0.95rem',
+                cursor: loading || googleLoading ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+              </svg>
+              {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
+            </button>
+            <p style={{ textAlign: 'center', margin: '0.5rem 0 0', fontSize: '0.74rem', color: '#64748b' }}>
+              Sign in or create your Ummah Sync account with Google.
+            </p>
+          </>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center', margin: '1.15rem 0 0', color: '#4b635a', fontSize: '0.76rem' }}>
           <ShieldCheck size={14} color="#075E54" />
-          <span>Private sign-in with Google, email, or phone + PIN. No ad trackers.</span>
+          <span>{showGoogleAuth ? 'Private sign-in with Google, email, or phone + PIN. No ad trackers.' : 'Private sign-in with email or phone + PIN. No ad trackers.'}</span>
         </div>
 
         {showDemoBtn && onDemoLogin && (
