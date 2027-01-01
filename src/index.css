@@ -4261,7 +4261,8 @@ canvas {
 .sbf-auth-sbf-wordmark {
   display: block;
   height: 24px;
-  width: auto;
+  width: 118px;
+  object-fit: contain;
 }
 
 .sbf-auth-card--clean .sbf-auth-header {

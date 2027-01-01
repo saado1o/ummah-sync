@@ -214,6 +214,8 @@ export default function Login({ onDemoLogin }) {
               src="/sbf-consultancy-wordmark.png"
               alt="SBF Consultancy (Pvt.) Ltd."
               className="sbf-auth-sbf-wordmark"
+              width="118"
+              height="24"
             />
           </span>
         </div>

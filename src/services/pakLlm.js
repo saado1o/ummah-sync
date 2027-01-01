@@ -41,56 +41,62 @@ export async function streamPakLlmChat({ messages, incognito = false, onToken })
   const isE2e = import.meta.env.VITE_E2E_MODE === 'true';
 
   if (!isE2e) {
-    try {
+    // Retry once if the first serverless invocation is slow/cold or transiently interrupted.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 45000);
-      const res = await fetch(`${BACKEND_URL}/api/ai/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, incognito, stream: true }),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/ai/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages, incognito, stream: true }),
+          signal: controller.signal,
+        });
 
-      if (res.ok && res.body) {
-        const contentType = res.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) {
-          const data = await res.json();
-          const content = String(data?.choices?.[0]?.message?.content || data?.content || '').trim();
-          if (content) {
-            onToken?.(content);
-            return { content, model: data?.model || PAK_LLM_MODEL, incognito };
-          }
-        } else {
-          const reader = res.body.getReader();
-          const decoder = new TextDecoder();
-          let full = '';
-          let buffer = '';
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || '';
-            for (const line of lines) {
-              if (!line.startsWith('data:')) continue;
-              try {
-                const evt = JSON.parse(line.slice(5).trim());
-                const piece = evt.token ?? evt?.choices?.[0]?.delta?.content ?? evt?.choices?.[0]?.message?.content;
-                if (piece) {
-                  full += piece;
-                  onToken?.(full);
+        if (res.ok && res.body) {
+          const contentType = res.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            const data = await res.json();
+            const content = String(data?.choices?.[0]?.message?.content || data?.content || '').trim();
+            if (content) {
+              onToken?.(content);
+              return { content, model: data?.model || PAK_LLM_MODEL, incognito };
+            }
+          } else {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let full = '';
+            let buffer = '';
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split('\n');
+              buffer = lines.pop() || '';
+              for (const line of lines) {
+                if (!line.startsWith('data:')) continue;
+                try {
+                  const evt = JSON.parse(line.slice(5).trim());
+                  const piece = evt.token ?? evt?.choices?.[0]?.delta?.content ?? evt?.choices?.[0]?.message?.content;
+                  if (piece) {
+                    full += piece;
+                    onToken?.(full);
+                  }
+                } catch {
+                  // ignore malformed SSE lines
                 }
-              } catch {
-                // ignore
               }
             }
+            if (full) return { content: full, model: PAK_LLM_MODEL, incognito };
           }
-          if (full) return { content: full, model: PAK_LLM_MODEL, incognito };
         }
+        if (res.status >= 500 && attempt === 0) continue;
+        break;
+      } catch {
+        if (attempt === 0) continue;
+      } finally {
+        clearTimeout(timer);
       }
-    } catch {
-      // Fall through to deterministic sovereign fallback
     }
   }
 

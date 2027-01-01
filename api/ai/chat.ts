@@ -11,6 +11,8 @@ import {
   handleRouteError,
 } from '../_lib/security.js';
 
+export const config = { maxDuration: 60 };
+
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
   applySecurityHeaders(res);
   if (!requirePost(req, res)) return;
@@ -38,7 +40,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
       ? body.temperature
       : undefined;
 
-    const client = createPakLlmClient();
+    const client = createPakLlmClient({ timeoutMs: 18_000, maxRetries: 1 });
     if (!client.isConfigured()) {
       const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
       sendJson(res, 200, {
