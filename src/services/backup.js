@@ -90,27 +90,43 @@ export async function decodeBackupSnapshot(snapshotBase64, encoding) {
   return JSON.parse(new TextDecoder().decode(raw));
 }
 
+// Backup requests must run one-at-a-time per tab: the SBF BFF rotates its
+// refresh token when the 15-minute access token expires, and parallel calls
+// would race the rotation (the IdP revokes the whole token family on reuse).
+let backupRequestChain = Promise.resolve();
+
+export function serializeBackupRequest(task) {
+  const run = backupRequestChain.then(task, task);
+  backupRequestChain = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
 async function backupApi(path, options = {}) {
-  const res = await fetch(path, {
-    method: options.method || 'GET',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  return serializeBackupRequest(async () => {
+    const res = await fetch(path, {
+      method: options.method || 'GET',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
+    if (!res.ok) {
+      const message = data?.error || data?.detail?.message || `Backup request failed (${res.status})`;
+      throw new BackupApiError(message, res.status, data);
+    }
+    return data;
   });
-  let data = {};
-  try {
-    data = await res.json();
-  } catch {
-    data = {};
-  }
-  if (!res.ok) {
-    const message = data?.error || data?.detail?.message || `Backup request failed (${res.status})`;
-    throw new BackupApiError(message, res.status, data);
-  }
-  return data;
 }
 
 export async function getCloudBackupSettings() {

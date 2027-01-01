@@ -4710,3 +4710,11 @@ canvas {
   color: #065f46;
   border: 1px solid #a7f3d0;
 }
+
+.cloud-backup-reconnect {
+  display: inline-block;
+  margin-top: 0.3rem;
+  color: #7f1d1d;
+  font-weight: 700;
+  text-decoration: underline;
+}

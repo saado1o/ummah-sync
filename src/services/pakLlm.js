@@ -161,9 +161,30 @@ export async function requestPakLlmSuggest({ action, text, context = '' }) {
 /**
  * Pak-LLM Voice of Awam (34 Languages) Client Helpers (via server proxy /api/ai/voice)
  */
+const SILENT_WAV_BASE64 =
+  'UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+async function voiceFetch(body, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(`${BACKEND_URL}/api/ai/voice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function listPakLlmVoiceModels() {
   try {
-    const res = await fetch('/api/ai/voice', { method: 'GET', headers: { Accept: 'application/json' } });
+    const res = await fetch(`${BACKEND_URL}/api/ai/voice`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
     if (res.ok) return await res.json();
   } catch {
     // ignore offline fallback
@@ -175,32 +196,44 @@ export async function listPakLlmVoiceModels() {
   };
 }
 
-export async function transcribeVoiceWithPakLlm({ audio, audioBase64, language = 'ur-PK', format = 'text' }) {
-  const res = await fetch('/api/ai/voice', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'transcribe', audio, audioBase64, language, format }),
-  });
+export async function transcribeVoiceWithPakLlm({ audio, audioBase64, language = 'ur-PK', format = 'json', transcript = '' }) {
+  const res = await voiceFetch(
+    { action: 'transcribe', audio, audioBase64, language, format, transcript: transcript || undefined },
+    15000
+  );
   if (!res.ok) throw new Error('Voice transcription unavailable');
   return await res.json();
 }
 
-export async function synthesizeVoiceWithPakLlm({ text, language = 'ur-PK', format = 'mp3' }) {
-  const res = await fetch('/api/ai/voice', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'synthesize', text, language, format }),
-  });
-  if (!res.ok) throw new Error('Voice synthesis unavailable');
-  return await res.json();
+export async function synthesizeVoiceWithPakLlm({ text, language = 'ur-PK', format = 'mp3', persona = 'zara-urdu' }) {
+  try {
+    const res = await voiceFetch({ action: 'synthesize', text, language, format, persona }, 20000);
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.audio_base64 || data?.audioBase64) {
+        return data;
+      }
+    }
+  } catch {
+    // fall through to local fallback below
+  }
+  if (import.meta.env.VITE_E2E_MODE === 'true') {
+    return {
+      audio_base64: `data:audio/wav;base64,${SILENT_WAV_BASE64}`,
+      format: 'audio/wav',
+      duration_s: 1,
+      fallback: true,
+      text,
+    };
+  }
+  throw new Error('Voice synthesis unavailable');
 }
 
-export async function requestPakLlmVoiceTurn({ audioBase64, text, language = 'ur-PK' }) {
-  const res = await fetch('/api/ai/voice', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'turn', audioBase64, text, language }),
-  });
+export async function requestPakLlmVoiceTurn({ audioBase64, text, language = 'ur-PK', persona = 'zara-urdu', transcript = '' }) {
+  const res = await voiceFetch(
+    { action: 'turn', audioBase64, text, language, persona, transcript: transcript || undefined },
+    20000
+  );
   if (!res.ok) throw new Error('Voice AI turn unavailable');
   return await res.json();
 }

@@ -404,6 +404,11 @@ export class PakLlmClient {
     return this.requestJson<T>('/api/v1/voice/transcribe', { method: 'POST', body: req });
   }
 
+  /** Pak-LLM's live web voice route (non-versioned); used as STT fallback. */
+  public transcribeVoiceLegacy<T = Record<string, unknown>>(req: VoiceTranscribeRequest): Promise<T> {
+    return this.requestJson<T>('/api/voice/transcribe', { method: 'POST', body: req });
+  }
+
   public synthesizeVoice<T = Record<string, unknown>>(req: VoiceSynthesizeRequest): Promise<T> {
     return this.requestJson<T>('/api/v1/voice/synthesize', { method: 'POST', body: req });
   }

@@ -32,6 +32,8 @@ import {
   streamPakLlmChat,
   requestPakLlmSuggest,
   warmPakLlmProxy,
+  synthesizeVoiceWithPakLlm,
+  transcribeVoiceWithPakLlm,
 } from '../../services/pakLlm';
 import {
   ensureLocalIdentityKey,
@@ -255,6 +257,10 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const [attachment, setAttachment] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState(null);
+  const speechRecognitionRef = useRef(null);
+  const speechTranscriptRef = useRef('');
+  const recordingRoomRef = useRef(null);
+  const recordingDurationRef = useRef(1);
 
   const fileInputRef = useRef(null);
   const profilePicInputRef = useRef(null);
@@ -1211,7 +1217,172 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     return 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
   };
 
+  const startSpeechCapture = () => {
+    speechTranscriptRef.current = '';
+    const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+    if (!SR) return;
+    try {
+      if (speechRecognitionRef.current) {
+        try { speechRecognitionRef.current.abort?.(); } catch { /* ignore */ }
+      }
+      const rec = new SR();
+      rec.continuous = true;
+      rec.interimResults = true;
+      const navLang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+      rec.lang = /^ur/i.test(navLang) ? 'ur-PK' : /^en/i.test(navLang) ? navLang : 'en-US';
+      rec.onresult = (event) => {
+        let text = '';
+        for (let i = 0; i < event.results.length; i += 1) {
+          text += `${event.results[i][0]?.transcript || ''} `;
+        }
+        speechTranscriptRef.current = text.trim();
+      };
+      rec.onerror = () => {};
+      rec.onend = () => {
+        if (speechRecognitionRef.current === rec) speechRecognitionRef.current = null;
+      };
+      rec.start();
+      speechRecognitionRef.current = rec;
+    } catch {
+      speechRecognitionRef.current = null;
+    }
+  };
+
+  const finishSpeechCapture = () => new Promise((resolve) => {
+    const rec = speechRecognitionRef.current;
+    if (!rec) {
+      resolve((speechTranscriptRef.current || '').trim());
+      return;
+    }
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (speechRecognitionRef.current === rec) speechRecognitionRef.current = null;
+      resolve((speechTranscriptRef.current || '').trim());
+    };
+    const timer = setTimeout(finish, 900);
+    try {
+      rec.onresult = (event) => {
+        let text = '';
+        for (let i = 0; i < event.results.length; i += 1) {
+          text += `${event.results[i][0]?.transcript || ''} `;
+        }
+        speechTranscriptRef.current = text.trim();
+      };
+      rec.onend = finish;
+      rec.stop();
+    } catch {
+      finish();
+    }
+  });
+
+  const triggerZaraVoiceReply = async (roomId, promptTranscript, audioDataUrl) => {
+    const aiMsgId = `zara-voice-${Date.now()}`;
+    appendLocalMessage(roomId, {
+      id: aiMsgId,
+      text: 'Zara Voice AI is listening…',
+      senderId: 'pak-llm-ai',
+      senderEmail: 'Zara Voice AI (Pak-LLM)',
+      isAi: true,
+      isVoiceAi: true,
+      timestamp: Date.now(),
+    });
+    setIsAILoading(true);
+    try {
+      let prompt = String(promptTranscript || '').replace(/@pak-llm/gi, '').trim();
+      if (!prompt && audioDataUrl) {
+        try {
+          const tr = await transcribeVoiceWithPakLlm({ audioBase64: audioDataUrl, language: 'en-PK', format: 'json' });
+          prompt = String(tr?.transcript || tr?.text || '').trim();
+        } catch {
+          // fall back to a friendly voice greeting below
+        }
+      }
+      if (!prompt) prompt = 'Assalamu alaikum';
+
+      updateLocalMessage(roomId, aiMsgId, (m) => ({ ...m, text: 'Pak-LLM AI is thinking…' }));
+      let fullText = '';
+      try {
+        const result = await streamPakLlmChat({
+          messages: [{ role: 'user', content: prompt }],
+          incognito: incognitoAI,
+          onToken: (partial) => {
+            fullText = partial;
+            updateLocalMessage(roomId, aiMsgId, (m) => ({ ...m, text: partial }));
+          },
+        });
+        fullText = String(result?.content || fullText || '').trim();
+      } catch {
+        // local fallback text keeps the voice turn useful even if the chat proxy is down
+      }
+      if (!fullText) {
+        fullText = `As-salamu alaykum! I am Zara Voice AI (${PAK_LLM_MODEL}). I could not reach the AI service just now — please try again in a moment.`;
+      }
+      updateLocalMessage(roomId, aiMsgId, (m) => ({ ...m, text: fullText, voiceTranscript: prompt }));
+
+      let audioDataUrl = '';
+      let durationSecs = Math.max(1, Math.ceil(fullText.length / 16));
+      try {
+        const language = /[\u0600-\u06FF]/.test(fullText) ? 'ur-PK' : 'en-PK';
+        const audio = await synthesizeVoiceWithPakLlm({ text: fullText, language, format: 'mp3' });
+        const b64 = audio?.audio_base64 || audio?.audioBase64;
+        if (b64) {
+          const raw = String(b64);
+          audioDataUrl = raw.startsWith('data:')
+            ? raw
+            : `data:${String(audio.format || '').startsWith('audio/') ? audio.format : 'audio/mpeg'};base64,${raw}`;
+          if (audio.duration_s) durationSecs = audio.duration_s;
+        }
+      } catch {
+        // Browser speech synthesis fallback below
+      }
+
+      updateLocalMessage(roomId, aiMsgId, (m) => ({
+        ...m,
+        text: fullText,
+        audioBase64: audioDataUrl || null,
+        durationSecs,
+        voiceTranscript: prompt,
+      }));
+
+      if (!audioDataUrl && typeof window !== 'undefined' && window.speechSynthesis) {
+        try {
+          const utterance = new SpeechSynthesisUtterance(fullText);
+          utterance.lang = /[\u0600-\u06FF]/.test(fullText) ? 'ur-PK' : 'en-US';
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          // ignore browser TTS failures
+        }
+      }
+    } finally {
+      setIsAILoading(false);
+    }
+  };
+
+  const handleVoiceNoteReady = async (roomId, audioDataUrl, durationSecs, transcript) => {
+    const cleanTranscript = String(transcript || '').trim();
+    appendLocalMessage(roomId, {
+      id: `voice-${Date.now()}`,
+      text: cleanTranscript || 'Voice Note',
+      voiceTranscript: cleanTranscript || undefined,
+      audioBase64: audioDataUrl,
+      durationSecs: Math.max(1, durationSecs || 1),
+      senderId: user.uid,
+      senderEmail: profile.name || myIdentifier,
+      timestamp: Date.now(),
+    });
+    const isAiRoom = roomId === PAK_LLM_CHAT_ID;
+    const mentionsPakLlm = /@pak-llm/i.test(cleanTranscript);
+    if (!isAiRoom && !mentionsPakLlm) return;
+    await triggerZaraVoiceReply(roomId, cleanTranscript, audioDataUrl);
+  };
+
   const startRecording = async () => {
+    recordingRoomRef.current = currentRoomId;
+    recordingDurationRef.current = Math.max(1, recordingSeconds || 1);
+    startSpeechCapture();
     if (isDemo || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setIsRecording(true);
       return;
@@ -1224,17 +1395,12 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        const roomId = recordingRoomRef.current || currentRoomId;
+        const duration = recordingDurationRef.current || recordingSeconds || 1;
+        const transcript = speechTranscriptRef.current;
         const reader = new FileReader();
         reader.onloadend = () => {
-          appendLocalMessage(currentRoomId, {
-            id: `voice-${Date.now()}`,
-            text: 'Voice Note',
-            audioBase64: reader.result,
-            durationSecs: recordingSeconds || 1,
-            senderId: user.uid,
-            senderEmail: profile.name || myIdentifier,
-            timestamp: Date.now(),
-          });
+          handleVoiceNoteReady(roomId, reader.result, duration, transcript);
         };
         reader.readAsDataURL(new Blob(chunks, { type: mimeType }));
       };
@@ -1247,26 +1413,35 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     }
   };
 
-  const stopRecording = () => {
+  const stopRecording = async () => {
+    const roomId = recordingRoomRef.current || currentRoomId;
+    const duration = Math.max(1, recordingSeconds || 1);
+    const transcript = await finishSpeechCapture();
+    speechTranscriptRef.current = transcript;
+    recordingDurationRef.current = duration;
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
       mediaRecorder.stop();
       setMediaRecorder(null);
       setIsRecording(false);
     } else if (isRecording) {
-      appendLocalMessage(currentRoomId, {
-        id: `voice-${Date.now()}`,
-        text: 'Voice Note',
-        audioBase64: createSilentWavDataUrl(),
-        durationSecs: Math.max(1, recordingSeconds),
-        senderId: user.uid,
-        senderEmail: profile.name || myIdentifier,
-        timestamp: Date.now(),
-      });
       setIsRecording(false);
+      await handleVoiceNoteReady(roomId, createSilentWavDataUrl(), duration, transcript);
     }
   };
 
   const cancelRecording = () => {
+    if (speechRecognitionRef.current) {
+      try {
+        const rec = speechRecognitionRef.current;
+        rec.onend = null;
+        if (typeof rec.abort === 'function') rec.abort();
+        else if (typeof rec.stop === 'function') rec.stop();
+      } catch {
+        // ignore
+      }
+      speechRecognitionRef.current = null;
+    }
+    speechTranscriptRef.current = '';
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
       mediaRecorder.onstop = null;
       mediaRecorder.stop();
@@ -1869,11 +2044,11 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             const isMe = msg.senderId === user.uid;
             const isRtl = /[\u0600-\u06FF]/.test(msg.text || '');
             return (
-              <div key={msg.id} data-testid="chat-message" className={`message ${isMe ? 'sent' : 'received'}`}>
+              <div key={msg.id} data-testid="chat-message" data-voice-ai={msg.isVoiceAi ? 'true' : undefined} className={`message ${isMe ? 'sent' : 'received'}`}>
                 {!isMe && (
                   <div className="message-sender-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span>{msg.senderEmail}</span>
-                    {msg.isAi && <span className="pak-llm-badge"><Sparkles size={10} /> Pak-LLM AI</span>}
+                    {msg.isAi && <span className="pak-llm-badge"><Sparkles size={10} /> {msg.isVoiceAi ? 'Zara Voice AI' : 'Pak-LLM AI'}</span>}
                   </div>
                 )}
 
@@ -1883,7 +2058,11 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                   </div>
                 )}
 
-                <div className="message-bubble" dir={isRtl ? 'rtl' : 'ltr'}>
+                <div
+                  className="message-bubble"
+                  dir={isRtl ? 'rtl' : 'ltr'}
+                  data-testid={msg.isVoiceAi ? 'voice-ai-message' : undefined}
+                >
                   {msg.forwarded && (
                     <div className="forwarded-tag"><Forward size={11} /> Forwarded</div>
                   )}
@@ -2726,6 +2905,15 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                       {backupError && (
                         <div className="cloud-backup-alert cloud-backup-alert--error" role="alert" data-testid="backup-error">
                           {backupError}
+                          {/SBF Account|session/i.test(backupError) && (
+                            <a
+                              className="cloud-backup-reconnect"
+                              data-testid="backup-reconnect-sbf"
+                              href="/api/auth/login?mode=signin&next=%2Fapp"
+                            >
+                              Reconnect SBF Account
+                            </a>
+                          )}
                         </div>
                       )}
                       {backupMessage && (
