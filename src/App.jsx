@@ -27,6 +27,7 @@ import ChatApp from './components/chat/ChatApp';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import SeoHead from './components/SeoHead';
 import { fetchSbfSession } from './services/sbfAuth';
+import { warmPakLlmProxy } from './services/pakLlm';
 import { auth } from './firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 
@@ -63,6 +64,9 @@ function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Warm the Pak-LLM serverless function as early as possible so the first AI
+    // prompt does not pay a full cold-start penalty.
+    warmPakLlmProxy();
     let active = true;
     let sbfResolved = false;
     let firebaseResolved = false;
