@@ -29,7 +29,9 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     if (body.model !== undefined) body.model = validateModel(body.model, true);
     if (body.messages !== undefined) body.messages = validateChatMessages(body.messages, body.prompt);
 
-    const client = createPakLlmClient();
+    const client = createPakLlmClient({
+      apiKey: process.env.PAK_LLM_ZARA_API_KEY || process.env.PAK_LLM_API_KEY,
+    });
     if (!client.isConfigured()) {
       sendJson(res, 200, { ok: true, fallback: true, model: 'pak-llm-v3-ummah', status: 'video-avatar-ready' });
       return;

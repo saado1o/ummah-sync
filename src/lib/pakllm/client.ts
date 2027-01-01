@@ -395,7 +395,9 @@ export class PakLlmClient {
 
   // 3. Voice of Awam AI (34 regional languages + English)
   public listVoiceModels<T = Record<string, unknown>>(): Promise<T> {
-    return this.requestJson<T>('/api/v1/voice/models', { method: 'GET' });
+    // Pak-LLM serves the voice catalog at /api/voice/models (while transcribe,
+    // synthesize and turn live under /api/v1/voice/*).
+    return this.requestJson<T>('/api/voice/models', { method: 'GET' });
   }
 
   public transcribeVoice<T = Record<string, unknown>>(req: VoiceTranscribeRequest): Promise<T> {

@@ -487,7 +487,7 @@ app.post('/api/ai/rag', aiLimiter, async (req, res) => {
 });
 
 app.get('/api/ai/voice', async (req, res) => {
-  const apiKey = process.env.PAK_LLM_API_KEY;
+  const apiKey = process.env.PAK_LLM_ZARA_API_KEY || process.env.PAK_LLM_API_KEY;
   if (!apiKey) {
     return res.json({
       object: 'list',
@@ -532,7 +532,7 @@ app.post('/api/ai/voice', aiLimiter, async (req, res) => {
   if (rest.language !== undefined && (typeof rest.language !== 'string' || rest.language.length > 16)) {
     return res.status(400).json({ error: 'Invalid language' });
   }
-  const apiKey = process.env.PAK_LLM_API_KEY;
+  const apiKey = process.env.PAK_LLM_ZARA_API_KEY || process.env.PAK_LLM_API_KEY;
   if (!apiKey) {
     return res.json({ ok: true, action, language: rest.language || 'ur-PK', fallback: true });
   }
@@ -547,6 +547,17 @@ app.post('/api/ai/voice', aiLimiter, async (req, res) => {
       return res.json(await r.json());
     }
     const map = { transcribe: '/api/v1/voice/transcribe', synthesize: '/api/v1/voice/synthesize', turn: '/api/v1/voice/turn' };
+    const voicePayload =
+      action === 'turn'
+        ? {
+            ...rest,
+            query: rest.query ?? rest.text,
+            audio_base64: rest.audio_base64 ?? rest.audioBase64,
+            persona: rest.persona || 'zara-urdu',
+          }
+        : action === 'transcribe'
+          ? { ...rest, audio_base64: rest.audio_base64 ?? rest.audioBase64 }
+          : rest;
     const r = await fetch(pakLlmUrl(map[action] || map.turn), {
       method: 'POST',
       headers: {
@@ -556,7 +567,7 @@ app.post('/api/ai/voice', aiLimiter, async (req, res) => {
         Accept: 'application/json',
         Origin: 'https://pak-llm.com',
       },
-      body: JSON.stringify(rest),
+      body: JSON.stringify(voicePayload),
       signal: t.signal,
     });
     if (!r.ok) return upstreamError(res, 'Pak-LLM Voice AI');

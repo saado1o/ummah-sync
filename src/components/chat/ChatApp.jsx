@@ -900,6 +900,56 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     return () => { active = false; };
   }, [showModal, isSbfBackupEligible]);
 
+  // Automatic scheduled backup check when the app opens for an SBF account that
+  // has already granted consent (manual schedules are never auto-run).
+  useEffect(() => {
+    if (!isSbfBackupEligible) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const settings = await getCloudBackupSettings();
+        if (!active || !settings?.enabled || settings.backupSchedule === 'manual') return;
+        const intervalMs = settings.backupSchedule === 'daily' ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+        const lastMs = settings.lastBackupAt ? new Date(settings.lastBackupAt).getTime() : 0;
+        if (lastMs && Date.now() - lastMs < intervalMs) return;
+        if (!active) return;
+        setBackupBusy(true);
+        setBackupError('');
+        setBackupProgress({ percent: 0, message: 'Running scheduled cloud backup…' });
+        const created = await createCloudBackup({
+          user,
+          profile,
+          chats,
+          messagesByRoom,
+          starredIds,
+          callHistory,
+          blockedUsers,
+          myStatuses,
+          includeMedia: settings.includesMedia !== false,
+          onProgress: (p) => {
+            if (active) setBackupProgress({ percent: p.percent || 0, message: p.message || '' });
+          },
+        });
+        if (active) {
+          setBackupSettings(await getCloudBackupSettings());
+          setBackupMessage(
+            `Scheduled backup complete: ${created.messagesCount} message(s), ${created.mediaCount} media item(s), ${formatBackupBytes(created.totalBytes)}.`
+          );
+        }
+      } catch (err) {
+        if (active) setBackupError(err?.message || 'Scheduled backup could not be completed.');
+      } finally {
+        if (active) {
+          setBackupBusy(false);
+          setBackupProgress(null);
+        }
+      }
+    })();
+    return () => { active = false; };
+    // Runs once per signed-in SBF session; changing schedules is handled in Settings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSbfBackupEligible, user.uid]);
+
   const refreshBackupData = async () => {
     const [settings, data] = await Promise.all([getCloudBackupSettings(), listCloudBackups()]);
     setBackupSettings(settings);

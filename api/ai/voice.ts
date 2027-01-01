@@ -15,7 +15,9 @@ const ALLOWED_ACTIONS = new Set(['transcribe', 'synthesize', 'turn', 'models']);
 export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
   applySecurityHeaders(res);
   if (!enforceRateLimit(req, res, 'ai-voice', 20)) return;
-  const client = createPakLlmClient();
+  const client = createPakLlmClient({
+    apiKey: process.env.PAK_LLM_ZARA_API_KEY || process.env.PAK_LLM_API_KEY,
+  });
 
   try {
     // GET /api/ai/voice -> Pak-LLM Voice of Awam (34 Languages) models catalog
@@ -73,9 +75,21 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
 
     let result: unknown;
     if (action === 'models') result = await client.listVoiceModels();
-    else if (action === 'transcribe') result = await client.transcribeVoice(body);
-    else if (action === 'synthesize') result = await client.synthesizeVoice({ text: String(body.text ?? ''), ...body } as never);
-    else result = await client.voiceTurn(body);
+    else if (action === 'transcribe') {
+      result = await client.transcribeVoice({
+        ...body,
+        audio_base64: body.audio_base64 ?? body.audioBase64,
+      } as never);
+    } else if (action === 'synthesize') {
+      result = await client.synthesizeVoice({ text: String(body.text ?? ''), ...body } as never);
+    } else {
+      result = await client.voiceTurn({
+        ...body,
+        query: body.query ?? body.text,
+        audio_base64: body.audio_base64 ?? body.audioBase64,
+        persona: body.persona || 'zara-urdu',
+      } as never);
+    }
     sendJson(res, 200, result);
   } catch (err) {
     handleRouteError(res, 'Pak-LLM Voice AI', err);

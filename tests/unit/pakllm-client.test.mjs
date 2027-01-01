@@ -149,7 +149,7 @@ test('PakLlmClient defaults to https://pak-llm.com and still supports versioned 
     await modern.listModels();
     await modern.listVoiceModels();
     assert.equal(urls[0], 'https://pak-llm.com/api/v1/models');
-    assert.equal(urls[1], 'https://pak-llm.com/api/v1/voice/models');
+    assert.equal(urls[1], 'https://pak-llm.com/api/voice/models');
 
     const bareHost = createPakLlmClient({
       baseUrl: 'https://api.pak-llm.com',
