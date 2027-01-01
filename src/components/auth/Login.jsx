@@ -86,7 +86,10 @@ export default function Login({ onDemoLogin }) {
   }, []);
 
   // Pick up errors from the redirect fallback (used when the browser blocks pop-ups).
+  // Native WKWebView shells do not support the popup/redirect resolver; calling
+  // getRedirectResult there rejects with a spurious error banner on launch.
   useEffect(() => {
+    if (isNativeAuthShell()) return;
     let active = true;
     getRedirectResult(auth).catch((err) => {
       if (active && err?.code) setFirebaseError(friendlyFirebaseError(err));
