@@ -32,6 +32,9 @@ test.describe('Cloud Backup to git-pub.space via SBF Account', () => {
     };
     let backupCounter = 0;
 
+    // SBF sessions are cookie-authenticated (not Firebase-authenticated); keep
+    // Firestore snapshots from racing local chat state in this backup test.
+    await page.route('**/firestore.googleapis.com/**', (route) => route.abort());
     await page.route('**/api/auth/session', async (route) => {
       await route.fulfill({
         status: 200,
@@ -207,6 +210,13 @@ test.describe('Cloud Backup to git-pub.space via SBF Account', () => {
       await expect(page.getByTestId('permissions-wizard-overlay')).toHaveCount(0);
     }
 
+    // Open the global chat (required on mobile two-pane layout).
+    const globalChat = page.getByTestId('chat-item-SBF Global Team');
+    if (await globalChat.isVisible().catch(() => false)) {
+      await globalChat.click();
+    }
+    await expect(page.getByTestId('message-composer')).toBeVisible();
+
     // Compose a text message and a small PNG attachment so both snapshot + media flows are exercised.
     await page.getByTestId('message-composer').fill('My backup test message');
     await page.getByTestId('send-message-btn').click();
@@ -222,8 +232,14 @@ test.describe('Cloud Backup to git-pub.space via SBF Account', () => {
     await expect(page.getByTestId('attachment-preview')).toHaveCount(0);
     await expect(page.getByTestId('chat-image-attachment').last()).toBeVisible();
 
+    const openSettings = async () => {
+      const back = page.getByRole('button', { name: 'Back to chats' });
+      if (await back.isVisible().catch(() => false)) await back.click();
+      await page.locator('button[title="Settings"]:visible').first().click();
+    };
+
     // Open Settings → Cloud Backup.
-    await page.locator('button[title="Settings"]:visible').first().click();
+    await openSettings();
     await expect(page.getByTestId('cloud-backup-section')).toBeVisible();
     const enableBtn = page.getByTestId('enable-backup-btn');
     await expect(enableBtn).toBeDisabled();
@@ -255,10 +271,9 @@ test.describe('Cloud Backup to git-pub.space via SBF Account', () => {
     // Close Settings modal using its header X.
     await page.locator('.modal-header svg').last().click();
     await expect(page.getByTestId('cloud-backup-section')).toHaveCount(0);
-    await expect(page.getByTestId('chat-list')).toBeVisible();
 
     // Delete the backup with confirmation.
-    await page.locator('button[title="Settings"]:visible').first().click();
+    await openSettings();
     await expect(page.getByTestId('cloud-backup-section')).toBeVisible();
     page.once('dialog', (dialog) => dialog.accept());
     await page.getByTestId(`delete-backup-${backup.id}`).click();

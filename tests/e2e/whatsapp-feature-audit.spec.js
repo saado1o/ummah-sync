@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('WhatsApp Parity Feature Audit', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name.includes('mobile'), 'Desktop two-pane audit; mobile parity is covered by whatsapp-complete-features.spec.js');
+  });
+
   test('Chat list: folders, search, new group/channel/secret chat, pin/mute/archive/clear', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

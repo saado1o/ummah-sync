@@ -1777,7 +1777,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         }}
       >
         <div className="chat-header">
-          <button type="button" className="icon-btn" onClick={() => setMobileChatOpen(false)} style={{ marginRight: 6 }}>
+          <button type="button" className="icon-btn" aria-label="Back to chats" onClick={() => setMobileChatOpen(false)} style={{ marginRight: 6 }}>
             <ChevronLeft size={22} />
           </button>
           <div className="avatar" style={{ cursor: 'pointer', ...(isAiChat ? { background: 'linear-gradient(135deg, #075E54, #128C7E)' } : {}) }} onClick={() => setShowChatInfo((v) => !v)}>
