@@ -18,7 +18,13 @@ test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', ()
     await expect(page.getByTestId('sbf-signup-btn')).toHaveCount(0);
     await expect(page.locator('img.sbf-auth-sbf-wordmark')).toBeVisible();
 
-    // Firebase email, phone + PIN and Google options stay visible alongside SBF.
+    // Default view stays minimal; other methods are one clean tap away.
+    await expect(page.getByPlaceholder('Email Address')).toHaveCount(0);
+    const otherToggle = page.getByTestId('more-auth-options-toggle');
+    await expect(otherToggle).toBeVisible();
+    await otherToggle.click();
+
+    // Firebase email, phone + PIN and Google options stay available alongside SBF.
     await expect(page.getByPlaceholder('Email Address')).toBeVisible();
     await expect(page.getByTestId('email-auth-submit')).toContainText('Login with Email');
     await expect(page.getByRole('tab', { name: 'Phone + PIN' })).toBeVisible();
@@ -56,6 +62,7 @@ test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', ()
 
   test('Google button opens the Firebase OAuth popup and handles cancellation with a friendly message', async ({ page, context }) => {
     await page.goto('/app');
+    await page.getByTestId('more-auth-options-toggle').click();
     const googleBtn = page.getByTestId('google-auth-btn');
     await expect(googleBtn).toBeVisible();
 
