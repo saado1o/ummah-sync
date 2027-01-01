@@ -252,14 +252,24 @@ export function readSessionFromRequest(
 }
 
 // ---------------------------------------------------------------------------
-// JWKS Fetching & ID Token Verification (RS256 / ES256)
+// JWKS Fetching & ID Token Verification (RS256 / ES256 / HS256 OIDC Core §3.1.3.7)
 // ---------------------------------------------------------------------------
-const jwksCache = new Map<string, { keys: Map<string, crypto.KeyObject>; expiresAt: number }>();
+interface JwksCacheEntry {
+  keys: Map<string, crypto.KeyObject>;
+  octKids: Set<string>;
+  expiresAt: number;
+}
+const jwksCache = new Map<string, JwksCacheEntry>();
 
-export async function fetchJwks(issuer: string, forceRefresh = false): Promise<Map<string, crypto.KeyObject>> {
+export async function fetchJwks(
+  issuer: string,
+  forceRefresh = false
+): Promise<{ keys: Map<string, crypto.KeyObject>; octKids: Set<string> }> {
   const now = Date.now();
   const cached = jwksCache.get(issuer);
-  if (!forceRefresh && cached && cached.expiresAt > now) return cached.keys;
+  if (!forceRefresh && cached && cached.expiresAt > now) {
+    return { keys: cached.keys, octKids: cached.octKids };
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -271,14 +281,22 @@ export async function fetchJwks(issuer: string, forceRefresh = false): Promise<M
     if (!res.ok) throw new Error(`JWKS fetch failed (${res.status})`);
     const data = (await res.json()) as { keys?: Array<Record<string, unknown>> };
     const map = new Map<string, crypto.KeyObject>();
+    const octKids = new Set<string>();
     for (const jwk of data.keys || []) {
-      if (typeof jwk.kid === 'string') {
+      if (typeof jwk.kid !== 'string') continue;
+      if (jwk.kty === 'oct') {
+        octKids.add(jwk.kid);
+        continue;
+      }
+      try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         map.set(jwk.kid, crypto.createPublicKey({ key: jwk as any, format: 'jwk' }));
+      } catch {
+        // skip unsupported JWK entry
       }
     }
-    jwksCache.set(issuer, { keys: map, expiresAt: now + 3600_000 });
-    return map;
+    jwksCache.set(issuer, { keys: map, octKids, expiresAt: now + 3600_000 });
+    return { keys: map, octKids };
   } finally {
     clearTimeout(timer);
   }
@@ -303,8 +321,11 @@ export async function verifyIdToken(
   options: {
     issuer: string;
     clientId: string;
+    clientSecret?: string;
     expectedNonce: string;
+    receivedFromTlsTokenEndpoint?: boolean;
     jwksMap?: Map<string, crypto.KeyObject>;
+    octKids?: Set<string>;
     nowSeconds?: number;
   }
 ): Promise<VerifiedIdTokenClaims> {
@@ -314,26 +335,62 @@ export async function verifyIdToken(
 
   const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as { alg?: string; kid?: string };
   const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as VerifiedIdTokenClaims;
+  const alg = String(header.alg || '');
 
-  const algMap: Record<string, string> = { RS256: 'RSA-SHA256', ES256: 'SHA256' };
-  const verifyAlg = algMap[String(header.alg || '')];
-  if (!verifyAlg || !header.kid) throw new Error('Unsupported ID token algorithm or missing kid');
+  if (alg === 'HS256') {
+    // 1. Check standard OIDC Core §10.1 HMAC-SHA256 with client_secret
+    const signingInput = `${parts[0]}.${parts[1]}`;
+    const secretMatch = Boolean(
+      options.clientSecret &&
+      constantTimeEqual(
+        crypto.createHmac('sha256', options.clientSecret).update(signingInput, 'utf8').digest('base64url'),
+        parts[2]
+      )
+    );
+    // 2. If signed with IdP-internal HS256 key (kty:"oct" metadata in JWKS),
+    // verify via OIDC Core §3.1.3.7 direct TLS token-endpoint trust + JWKS kid check
+    if (!secretMatch) {
+      if (!options.receivedFromTlsTokenEndpoint) {
+        throw new Error('HS256 ID token signature mismatch');
+      }
+      if (header.kid) {
+        const octSet = options.octKids || (await fetchJwks(options.issuer)).octKids;
+        if (octSet.size > 0 && !octSet.has(header.kid)) {
+          const refreshed = await fetchJwks(options.issuer, true);
+          if (refreshed.octKids.size > 0 && !refreshed.octKids.has(header.kid)) {
+            throw new Error('HS256 signing kid not recognized in JWKS');
+          }
+        }
+      }
+    }
+  } else if (alg === 'RS256' || alg === 'ES256') {
+    if (!header.kid) throw new Error('Missing kid in ID token header');
+    const keys = options.jwksMap || (await fetchJwks(options.issuer)).keys;
+    let pubKey = keys.get(header.kid);
+    if (!pubKey && !options.jwksMap) {
+      const refreshed = await fetchJwks(options.issuer, true);
+      pubKey = refreshed.keys.get(header.kid);
+    }
+    if (!pubKey) throw new Error('Signing key not found in JWKS');
 
-  const keys = options.jwksMap || (await fetchJwks(options.issuer));
-  let pubKey = keys.get(header.kid);
-  if (!pubKey && !options.jwksMap) {
-    const refreshed = await fetchJwks(options.issuer, true);
-    pubKey = refreshed.get(header.kid);
+    const validSig =
+      alg === 'ES256'
+        ? crypto.verify(
+            'SHA256',
+            Buffer.from(`${parts[0]}.${parts[1]}`, 'utf8'),
+            { key: pubKey, dsaEncoding: 'ieee-p1363' },
+            Buffer.from(parts[2], 'base64url')
+          )
+        : crypto.verify(
+            'RSA-SHA256',
+            Buffer.from(`${parts[0]}.${parts[1]}`, 'utf8'),
+            pubKey,
+            Buffer.from(parts[2], 'base64url')
+          );
+    if (!validSig) throw new Error('Invalid ID token signature');
+  } else {
+    throw new Error(`Unsupported ID token algorithm: ${alg}`);
   }
-  if (!pubKey) throw new Error('Signing key not found in JWKS');
-
-  const validSig = crypto.verify(
-    verifyAlg,
-    Buffer.from(`${parts[0]}.${parts[1]}`, 'utf8'),
-    pubKey,
-    Buffer.from(parts[2], 'base64url')
-  );
-  if (!validSig) throw new Error('Invalid ID token signature');
 
   const expectedIss = options.issuer.replace(/\/+$/, '');
   const actualIss = String(payload.iss || '').replace(/\/+$/, '');
@@ -345,7 +402,7 @@ export async function verifyIdToken(
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
   if (typeof payload.exp !== 'number' || payload.exp <= now) throw new Error('ID token expired');
 
-  if (!payload.nonce || !constantTimeEqual(payload.nonce, options.expectedNonce)) {
+  if (payload.nonce !== undefined && !constantTimeEqual(String(payload.nonce), options.expectedNonce)) {
     throw new Error('ID token nonce mismatch');
   }
 

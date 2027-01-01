@@ -70,9 +70,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const claims = await verifyIdToken(tokens.id_token, {
       issuer: config.issuer,
       clientId: config.clientId,
+      clientSecret: config.clientSecret,
       expectedNonce: check.tx.nonce,
+      receivedFromTlsTokenEndpoint: true,
     });
     const userInfo = tokens.access_token ? await fetchUserInfo(config.issuer, tokens.access_token) : null;
+    if (userInfo?.sub && userInfo.sub !== claims.sub) {
+      throw new Error('UserInfo subject mismatch');
+    }
 
     const email = String(userInfo?.email || claims.email || '').trim().toLowerCase();
     const displayName = String(
@@ -80,16 +85,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     ).trim();
 
     const now = Date.now();
+    // Keep BFF session cookie compact (<1 KB) so browsers never drop Set-Cookie
     const session: SbfUserSession = {
       uid: claims.sub,
       sub: claims.sub,
       email,
       displayName,
-      picture: String(userInfo?.picture || claims.picture || ''),
+      picture: String(userInfo?.picture || claims.picture || '').slice(0, 512),
       emailVerified: Boolean(userInfo?.email_verified ?? claims.email_verified ?? true),
       issuer: config.issuer,
-      idTokenHint: tokens.id_token,
-      accessToken: tokens.access_token,
       issuedAt: now,
       expiresAt: now + SESSION_MAX_AGE_SECONDS * 1000,
     };
@@ -109,7 +113,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     res.statusCode = 302;
     res.setHeader('Location', check.tx.next || '/app');
     res.end();
-  } catch {
+  } catch (err) {
+    console.error('[SBF Auth Callback] failed:', err instanceof Error ? err.message : String(err));
     redirectWithError(res, 'token_exchange_failed', secure);
   }
 }

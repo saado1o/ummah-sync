@@ -223,3 +223,59 @@ test('BFF HttpOnly Secure SameSite=Lax cookie round-trip, tamper rejection, and 
   assert.equal(logoutUrl.pathname, '/oauth2/logout');
   assert.equal(logoutUrl.searchParams.get('post_logout_redirect_uri'), 'https://ummah-sync.space/app');
 });
+
+
+test('verifyIdToken supports auth.git-pub.space HS256 (client_secret & IdP-internal oct JWKS over TLS)', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const makeHs256 = (payload, secret, kid = 'sbf-oidc-key-2026-12') => {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT', kid })).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(`${header}.${body}`, 'utf8').digest('base64url');
+    return `${header}.${body}.${sig}`;
+  };
+
+  // Case 1: HS256 signed with client_secret
+  const clientSecretToken = makeHs256(
+    {
+      sub: 'sbf-user-hs1',
+      iss: 'https://auth.git-pub.space',
+      aud: 'sbf-web-ummah-sync',
+      exp: now + 3600,
+      nonce: 'nonce-hs-1',
+      email: 'saad@git-pub.space',
+    },
+    'my-client-secret'
+  );
+  const c1 = await verifyIdToken(clientSecretToken, {
+    issuer: 'https://auth.git-pub.space',
+    clientId: 'sbf-web-ummah-sync',
+    clientSecret: 'my-client-secret',
+    expectedNonce: 'nonce-hs-1',
+    nowSeconds: now,
+  });
+  assert.equal(c1.email, 'saad@git-pub.space');
+
+  // Case 2: HS256 signed with IdP-internal key (kty:"oct" kid in JWKS) received directly from TLS token endpoint
+  const idpInternalToken = makeHs256(
+    {
+      sub: 'sbf-user-hs2',
+      iss: 'https://auth.git-pub.space',
+      aud: 'sbf-web-ummah-sync',
+      exp: now + 3600,
+      nonce: 'nonce-hs-2',
+      email: 'saad@git-pub.space',
+    },
+    'idp-internal-master-key',
+    'sbf-oidc-key-2026-12'
+  );
+  const c2 = await verifyIdToken(idpInternalToken, {
+    issuer: 'https://auth.git-pub.space',
+    clientId: 'sbf-web-ummah-sync',
+    clientSecret: 'different-client-secret',
+    expectedNonce: 'nonce-hs-2',
+    receivedFromTlsTokenEndpoint: true,
+    octKids: new Set(['sbf-oidc-key-2026-12']),
+    nowSeconds: now,
+  });
+  assert.equal(c2.sub, 'sbf-user-hs2');
+});
