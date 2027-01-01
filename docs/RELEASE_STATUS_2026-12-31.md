@@ -55,9 +55,10 @@
 
 ## Verification
 
-- Unit tests: `node --test tests/unit/sbf-oidc.test.mjs tests/unit/pakllm-client.test.mjs` — **17 passed**.
-- Full Playwright suite: **86 passed, 2 skipped** (live visual audit skipped in default run).
-- Targeted auth/safety suite after final changes: **8 passed**.
+- Unit tests: `node --test tests/unit/*.test.mjs` (SBF OIDC, Pak-LLM client/webhook, cloud backup service) — **20 passed**.
+- Full Playwright suite: **91 passed, 5 skipped** (2 live visual audit + 3 desktop-only WhatsApp audit tests skipped on mobile; mobile parity covered by `whatsapp-complete-features.spec.js` and `cloud-backup.spec.js`).
+- New Playwright audits: cloud backup (desktop + mobile), WhatsApp parity feature audit (desktop), Pak-LLM live/mock streaming and webhooks.
+- Live checks: SBF signup/signin/signout, cloud backup enable/backup/restore, Pak-LLM real model response, Pak-LLM + Zara signed webhooks, Voice models/turn.
 - Live checks: SBF signup → app → signout → signin; Firebase email login → signout; Google popup opens/cancels with friendly error; SBF IdP token endpoint accepts client credentials; Apple/Google/Microsoft store pages live.
 
 ## Follow-ups
