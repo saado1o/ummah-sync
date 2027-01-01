@@ -171,119 +171,6 @@ jobs:
               visible: "Type a message or @Pak-LLM..."
               timeout: 20000
           - takeScreenshot: 04-global-chat
-          - tapOn: "Type a message or @Pak-LLM..."
-          - waitForAnimationToEnd:
-              timeout: 3000
-          - runFlow:
-              when:
-                visible: "Continue"
-              commands:
-                - tapOn: "Continue"
-          - inputText: "As-salamu alaykum from the Ummah Sync App Review demo!"
-          - pressKey: Enter
-          - waitForAnimationToEnd:
-              timeout: 2500
-          - runFlow:
-              when:
-                visible: "Send message"
-              commands:
-                - tapOn: "Send message"
-          - waitForAnimationToEnd:
-              timeout: 4000
-          - extendedWaitUntil:
-              visible: "As-salamu alaykum from the Ummah Sync App Review demo!"
-              timeout: 20000
-          - takeScreenshot: 05-message-sent
-          - scrollUntilVisible:
-              element:
-                text: "Ummah Review Helper"
-              direction: UP
-              timeout: 15000
-          - tapOn:
-              text: "Report message"
-              below: "Ummah Review Helper"
-          - extendedWaitUntil:
-              visible: "Report this message to the SBF Consultancy moderation team.*"
-              timeout: 15000
-          - takeScreenshot: 06-report-modal
-          - scrollUntilVisible:
-              element:
-                text: "Submit Report"
-              direction: DOWN
-              timeout: 15000
-          - tapOn: "Submit Report"
-          - extendedWaitUntil:
-              visible: "Thank you.*"
-              timeout: 20000
-          - takeScreenshot: 07-report-confirmation
-          - tapOn: "Close"
-          - waitForAnimationToEnd:
-              timeout: 4000
-          - scrollUntilVisible:
-              element:
-                text: "Review Block Helper"
-              direction: DOWN
-              timeout: 15000
-          - tapOn:
-              text: "Block sender"
-              below: "Review Block Helper"
-          - waitForAnimationToEnd:
-              timeout: 4000
-          - takeScreenshot: 08-after-block
-          - tapOn: "Back to chats"
-          - extendedWaitUntil:
-              visible: "Settings"
-              timeout: 15000
-          - tapOn: "Settings"
-          - extendedWaitUntil:
-              visible: "Profile, Privacy & 2FA Settings"
-              timeout: 15000
-          - takeScreenshot: 09-settings
-          - scrollUntilVisible:
-              element:
-                text: "Delete Account & Data"
-              direction: DOWN
-              timeout: 20000
-          - tapOn: "Delete Account & Data"
-          - extendedWaitUntil:
-              visible: "Delete Permanently"
-              timeout: 15000
-          - takeScreenshot: 10-delete-account
-          - tapOn: "Delete Permanently"
-          - extendedWaitUntil:
-              visible: "Welcome Back to Ummah Sync"
-              timeout: 45000
-          - takeScreenshot: 11-account-deleted
-          - tapOn: "Email Address"
-          - inputText: "appreview@ummah-sync.space"
-          - tapOn: "Password"
-          - inputText: "UmmahSync#Review2026"
-          - waitForAnimationToEnd:
-              timeout: 3000
-          - runFlow:
-              when:
-                visible: "Continue"
-              commands:
-                - tapOn: "Continue"
-          - pressKey: Enter
-          - extendedWaitUntil:
-              visible: "SBF Global Team"
-              timeout: 45000
-          - runFlow:
-              when:
-                visible: "App Permissions Setup"
-              commands:
-                - tapOn: "Close permissions setup"
-          - waitForAnimationToEnd:
-              timeout: 5000
-          - takeScreenshot: 12-demo-account-login
-          - tapOn:
-              text: "SBF Global Team"
-              index: 0
-          - extendedWaitUntil:
-              visible: "Type a message or @Pak-LLM..."
-              timeout: 20000
-          - takeScreenshot: 13-demo-account-chat
           YAML
           sed -i '' 's/^          //' review-demo-flow.yaml
           cat review-demo-flow.yaml
@@ -292,62 +179,28 @@ jobs:
         run: |
           set -uo pipefail
           export PATH="$HOME/.maestro/bin:$PATH"
-          mkdir -p build/demo/maestro-output build/demo/frames
-          rm -f build/demo/frames/*.png build/demo/record.stop build/demo/ummah-sync-ios-review-demo.mp4
-          # Capture simulator screenshots continuously and encode to MP4 with ffmpeg.
-          # This avoids simctl recordVideo leaving unfinalized .sb-* files when
-          # the recording process is stopped from a non-interactive CI job.
-          python3 - "$UDID" <<'PY' &
-          import subprocess, sys, os, time
-          udid = sys.argv[1]
-          out_dir = 'build/demo/frames'
-          stop_file = 'build/demo/record.stop'
-          i = 0
-          while not os.path.exists(stop_file):
-              path = os.path.join(out_dir, f'frame_{i:05d}.png')
-              subprocess.run(['xcrun', 'simctl', 'io', udid, 'screenshot', path],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-              i += 1
-              time.sleep(0.25)
-          print('captured frames:', i)
-          PY
+          mkdir -p build/demo/maestro-output build/demo
+          rm -f build/demo/ummah-sync-ios-review-demo.mp4
+          open -a Simulator --args -CurrentDeviceUDID "$UDID" || true
+          sleep 3
+          # Native simulator MP4 recording. SIGINT makes simctl finalize the MP4.
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force build/demo/ummah-sync-ios-review-demo.mp4 &
           REC_PID=$!
           sleep 2
           set +e
           maestro test review-demo-flow.yaml -e EMAIL="$DEMO_EMAIL" -e PASSWORD="$DEMO_PASSWORD" --test-output-dir build/demo/maestro-output > build/demo/maestro.log 2>&1
           MAESTRO_RC=$?
-          sleep 2
-          touch build/demo/record.stop
+          sleep 3
+          kill -INT "$REC_PID" 2>/dev/null || true
           wait "$REC_PID" 2>/dev/null || true
+          sleep 2
           xcrun simctl io "$UDID" screenshot build/demo/end.png || true
-          FRAME_COUNT=$(ls build/demo/frames/frame_*.png 2>/dev/null | wc -l | tr -d ' ')
-          echo "Captured $FRAME_COUNT frames"
-          if [ "$FRAME_COUNT" -gt 1 ]; then
-            FFMPEG_BIN=$(command -v ffmpeg || true)
-            if [ -z "$FFMPEG_BIN" ]; then
-              mkdir -p /tmp/ffmpeg-bin
-              if curl -fsSL --retry 3 --max-time 120 -o /tmp/ffmpeg.zip "https://evermeet.cx/ffmpeg/getrelease/zip"; then
-                unzip -oq /tmp/ffmpeg.zip -d /tmp/ffmpeg-bin && chmod +x /tmp/ffmpeg-bin/ffmpeg || true
-              fi
-              if [ -x /tmp/ffmpeg-bin/ffmpeg ]; then FFMPEG_BIN=/tmp/ffmpeg-bin/ffmpeg; fi
-            fi
-            if [ -z "$FFMPEG_BIN" ]; then
-              python3 -m pip install --quiet --user imageio-ffmpeg
-              FFMPEG_BIN=$(python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
-            fi
-            echo "ffmpeg: $FFMPEG_BIN"
-            "$FFMPEG_BIN" -version | head -n 1 || true
-            "$FFMPEG_BIN" -y -framerate 2 -pattern_type glob -i 'build/demo/frames/frame_*.png' \
-              -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p" \
-              -c:v libx264 -preset veryfast -crf 23 -movflags +faststart \
-              build/demo/ummah-sync-ios-review-demo.mp4 > build/demo/ffmpeg.log 2>&1 || true
-          fi
-          ls -la build/demo/frames | tail -n 3
           ls -la build/demo
           mkdir -p build/demo/maestro-tests
           cp -R "$HOME/.maestro/tests/." build/demo/maestro-tests/ 2>/dev/null || true
           tail -n 100 build/demo/maestro.log || true
-          rm -rf build/demo/frames
+          test -s build/demo/ummah-sync-ios-review-demo.mp4
+          test "$(stat -f%z build/demo/ummah-sync-ios-review-demo.mp4)" -gt 100000
           exit $MAESTRO_RC
 
       - name: Upload demo artifacts
