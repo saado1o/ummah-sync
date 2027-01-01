@@ -10,7 +10,8 @@ import {
 import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
 import { io } from 'socket.io-client';
-import { db, storage } from '../../firebase';
+import { auth, db, storage } from '../../firebase';
+import { signOut, deleteUser, GoogleAuthProvider, reauthenticateWithPopup } from 'firebase/auth';
 import { logoutSbfSession } from '../../services/sbfAuth';
 import {
   collection, query, orderBy, onSnapshot, where, getDocs, writeBatch,
@@ -63,6 +64,17 @@ const socket = io(SIGNALING_URL, {
   reconnectionAttempts: 3,
   transports: ['websocket', 'polling'],
   withCredentials: true,
+  auth: (cb) => {
+    const current = auth.currentUser;
+    if (!current) {
+      cb({});
+      return;
+    }
+    current
+      .getIdToken()
+      .then((token) => cb({ token }))
+      .catch(() => cb({}));
+  },
 });
 
 const formatTimestamp = (ts) => {
@@ -701,7 +713,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     }
   };
 
-  // Account deletion flow (clears user data & signs out of SBF Account)
+  // Apple App Store 5.1.1(v) / Google Play account deletion requirement
+  // Covers Firebase email/phone/Google accounts and SBF Account BFF sessions.
   const handleDeleteAccount = async () => {
     if (deletingAccount) return;
     if (isDemo) {
@@ -711,18 +724,57 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setDeletingAccount(true);
     setDeleteError('');
     try {
-      const ownMessages = await getDocs(
-        query(collection(db, 'messages'), where('senderId', '==', user.uid))
-      );
-      const batch = writeBatch(db);
-      ownMessages.forEach((docSnap) => batch.delete(docSnap.ref));
-      batch.delete(doc(db, 'users', user.uid));
-      await batch.commit();
-      await logoutSbfSession();
-      setShowModal(null);
-      if (onDemoLogout) onDemoLogout();
-    } catch {
-      setDeleteError('Could not delete your account right now. Please try again or email saad@sbf-consultancy.net.');
+      const current = auth.currentUser;
+      // Google-only accounts must confirm their identity again before Firebase
+      // will allow the auth account to be deleted. Abort before removing any data.
+      const providers = current?.providerData?.map((p) => p.providerId) || [];
+      if (current && providers.includes('google.com') && !providers.includes('password')) {
+        try {
+          const googleProvider = new GoogleAuthProvider();
+          googleProvider.setCustomParameters({ prompt: 'select_account' });
+          await reauthenticateWithPopup(current, googleProvider);
+        } catch (reauthErr) {
+          if (reauthErr?.code === 'auth/popup-closed-by-user' || reauthErr?.code === 'auth/cancelled-popup-request') {
+            setDeleteError('Google confirmation was cancelled. Your account was not deleted.');
+          } else if (reauthErr?.code === 'auth/popup-blocked') {
+            setDeleteError('Please allow pop-ups for this site, then try deleting your account again.');
+          } else {
+            setDeleteError('Please confirm your Google sign-in to delete your account. Nothing was deleted.');
+          }
+          return;
+        }
+      }
+
+      // Remove the user's own messages and profile document first (best effort for
+      // SBF BFF sessions, which do not carry a Firebase ID token for Firestore rules).
+      try {
+        const ownMessages = await getDocs(
+          query(collection(db, 'messages'), where('senderId', '==', user.uid))
+        );
+        const batch = writeBatch(db);
+        ownMessages.forEach((docSnap) => batch.delete(docSnap.ref));
+        batch.delete(doc(db, 'users', user.uid));
+        await batch.commit();
+      } catch (cleanupErr) {
+        if (current) throw cleanupErr;
+      }
+
+      if (current) {
+        await deleteUser(current);
+        setShowModal(null);
+        if (onDemoLogout) onDemoLogout();
+      } else {
+        await logoutSbfSession();
+        if (auth.currentUser) await signOut(auth).catch(() => {});
+        setShowModal(null);
+        if (onDemoLogout) onDemoLogout();
+      }
+    } catch (err) {
+      if (err?.code === 'auth/requires-recent-login') {
+        setDeleteError('For your security, please log out, sign back in, and try deleting your account again.');
+      } else {
+        setDeleteError('Could not delete your account right now. Please try again or email saad@sbf-consultancy.net.');
+      }
     } finally {
       setDeletingAccount(false);
     }
