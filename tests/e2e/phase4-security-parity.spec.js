@@ -20,6 +20,7 @@ test.describe('Phase 4: Security Hardening, E2EE & WhatsApp/Telegram Parity', ()
     if (await backBtn.isVisible()) await backBtn.click();
 
     await page.locator('button[title="Settings"], .sidebar-tab:has-text("Settings")').first().click();
+    await page.getByTestId('settings-tab-security').click();
     await page.getByLabel('Two-Step Verification PIN').fill('246810');
     await page.getByRole('button', { name: /Lock Workspace Now/i }).click();
 
@@ -45,7 +46,7 @@ test.describe('Phase 4: Security Hardening, E2EE & WhatsApp/Telegram Parity', ()
 
     // Create a new Secret Chat via New Conversation modal
     await page.getByTestId('new-chat-btn').click();
-    await page.getByLabel('Conversation type').selectOption('secret');
+    await page.getByTestId('new-chat-type-secret').click();
     await page.getByLabel('Conversation name').fill('Imam Consultation');
     await page.getByRole('button', { name: /Create & Open/i }).click();
     await expect(page.getByTestId('active-chat-title')).toHaveText('Secret: Imam Consultation');

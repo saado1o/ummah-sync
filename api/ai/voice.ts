@@ -55,7 +55,12 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     if (body.transcript !== undefined) body.transcript = boundedString(body.transcript, 5000);
     if (body.language !== undefined) body.language = boundedString(body.language, 16) || 'ur-PK';
     if (body.format !== undefined) body.format = boundedString(body.format, 16) || 'text';
-    if (body.persona !== undefined) body.persona = boundedString(body.persona, 64) || 'zara-urdu';
+    if (body.persona !== undefined) body.persona = boundedString(body.persona, 64) || 'sophia-en';
+    if (body.voice !== undefined) body.voice = boundedString(body.voice, 64) || 'sophia-en';
+    if (body.speed !== undefined) {
+      const speed = Number(body.speed);
+      body.speed = Number.isFinite(speed) ? Math.min(1.5, Math.max(0.5, speed)) : 0.98;
+    }
     if (body.audio !== undefined) body.audio = boundedString(body.audio, 2048);
     if (body.audioBase64 !== undefined) {
       if (typeof body.audioBase64 !== 'string' || body.audioBase64.length > 8_000_000) {
@@ -140,7 +145,17 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
         sendJson(res, 400, { error: 'Text is required for speech synthesis.' });
         return;
       }
-      const synthPayload = { ...body, text, language: body.language ?? 'en-PK', format: body.format ?? 'mp3', persona: body.persona || 'zara-urdu' };
+      const requestedLanguage = String(body.language ?? 'en-GB');
+      const englishVoice = !requestedLanguage.toLowerCase().startsWith('ur');
+      const defaultPersona = englishVoice ? 'sophia-en' : 'zara-urdu';
+      const synthPayload = {
+        ...body,
+        text,
+        language: requestedLanguage,
+        format: body.format ?? 'mp3',
+        persona: body.persona || defaultPersona,
+        voice: body.voice || body.persona || defaultPersona,
+      };
       try {
         const synthesized = (await client.synthesizeVoice(synthPayload as never)) as Record<string, unknown>;
         if (hasAudio(synthesized)) {
@@ -152,8 +167,8 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
       }
       const turned = (await client.voiceTurn({
         query: text,
-        language: body.language ?? 'en-PK',
-        persona: body.persona || 'zara-urdu',
+        language: requestedLanguage,
+        persona: body.persona || defaultPersona,
         model: 'pak-llm-v2-azaadi',
       } as never)) as Record<string, unknown>;
       sendJson(res, 200, {

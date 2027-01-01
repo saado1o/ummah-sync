@@ -44,6 +44,7 @@ test.describe('Phase 7: Store Readiness — Auth, Community Safety, Account Dele
 
     await page.locator('button[title="Settings"]:visible').first().click();
     await expect(page.getByRole('heading', { name: /Profile, Privacy & 2FA Settings/i })).toBeVisible();
+    await page.getByTestId('settings-tab-safety').click();
     await expect(page.locator('.modal-body a[href="/legal/acceptable-use"]')).toBeVisible();
     await expect(page.getByTestId('delete-account-btn')).toBeVisible();
 

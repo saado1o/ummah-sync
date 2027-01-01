@@ -1,6 +1,6 @@
 /**
  * Cross-Platform Permission Manager for Ummah Sync
- * Mirrors WhatsApp & Telegram post-install permission flows across:
+ * Mirrors modern messenger post-install permission flows across:
  * Web / PWA, Android (Capacitor 8), iOS (Capacitor 8), Windows PC & macOS (Rust Tauri v2).
  */
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Phase 3: Pak-LLM AI Sole-Model Migration & Meta-AI Experience', () => {
+test.describe('Phase 3: Pak-LLM AI Sole-Model Migration & Sovereign AI Experience', () => {
   test('dedicated Pak-LLM AI chat, streaming reply, and Incognito AI mode work cleanly', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

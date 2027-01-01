@@ -22,6 +22,14 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     const body = await readJsonBody(req);
     const inputText = typeof body.input === 'string' ? body.input : undefined;
     const messages = validateChatMessages(body.messages, body.prompt ?? inputText) as ChatCompletionRequest['messages'];
+    // Keep responses fluent, professional and consistently formatted in Markdown.
+    if (Array.isArray(messages) && !messages.some((m) => m.role === 'system')) {
+      messages.unshift({
+        role: 'system',
+        content:
+          'You are Pak-LLM AI, the sovereign assistant in Ummah Sync by SBF Consultancy (Pvt.) Ltd. Reply in the language of the user with clear, fluent, professional English (or Urdu when the user writes in Urdu). Format answers cleanly in Markdown: concise headings, short paragraphs, bullet points where helpful, bold only key terms, and compact code blocks when needed. Be accurate, respectful, and practical; avoid filler and repetition.',
+      });
+    }
     const model = (validateModel(body.model) as ChatCompletionRequest['model']) ?? 'pak-llm-v3-ummah';
     const stream = body.stream === true;
     const incognito = body.incognito === true;

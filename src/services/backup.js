@@ -1,7 +1,7 @@
 /**
  * Ummah Sync → git-pub.space cloud backup client.
  *
- * Mirrors WhatsApp / Telegram chat backup semantics:
+ * Mirrors contemporary chat backup semantics:
  *  - Explicit opt-in consent before any data leaves the device.
  *  - Encrypted snapshot + media stored under the signed-in SBF Account (@git-pub.space).
  *  - Manual backup + restore on any device, with chunked media transfer.

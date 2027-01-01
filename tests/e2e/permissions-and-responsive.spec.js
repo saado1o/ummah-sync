@@ -50,6 +50,7 @@ test.describe('Post-Install User Permissions & Top 1,000 Screen Sizes Matrix', (
 
     // Reopen from Settings -> Manage App Permissions
     await page.locator('button[title="Settings"], .sidebar-tab:has-text("Settings")').first().click();
+    await page.getByTestId('settings-tab-security').click();
     await page.getByTestId('open-permissions-from-settings').click();
     await expect(wizard).toBeVisible();
     await page.getByTestId('perm-continue-btn').click();

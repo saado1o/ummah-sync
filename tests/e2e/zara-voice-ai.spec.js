@@ -78,11 +78,19 @@ test.describe('Zara Voice AI × Pak-LLM AI voice notes', () => {
     await expect(voiceAi).toBeVisible();
     await expect(voiceAi).toContainText(/Pak-LLM|Assalamu|Ramadan|fasting|Zara/i);
     await expect(voiceAi.getByTestId('voice-note-bubble')).toBeVisible();
+    await expect(voiceAi.getByTestId('voice-ai-profile')).toContainText('Sophia');
     const audioSrc = await voiceAi.locator('audio').getAttribute('src');
     expect(audioSrc).toMatch(/^data:audio\//);
 
-    // The frontend asked the server-side Zara voice proxy to synthesize the Pak-LLM reply.
-    expect(voiceRequests.some((r) => r.action === 'synthesize' && typeof r.text === 'string' && r.text.length > 0)).toBe(true);
+    // The frontend asked the server-side Zara voice proxy to synthesize a clean,
+    // professional English script using the improved English voice profile.
+    const synth = voiceRequests.find((r) => r.action === 'synthesize');
+    expect(synth).toBeTruthy();
+    expect(synth.text.length).toBeGreaterThan(0);
+    expect(synth.text).not.toContain('**');
+    expect(synth.language).toBe('en-GB');
+    expect(synth.persona).toBe('sophia-en');
+    expect(synth.voice).toBe('sophia-en');
     expect(errors).toEqual([]);
   });
 

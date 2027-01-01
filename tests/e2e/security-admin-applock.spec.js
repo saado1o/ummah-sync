@@ -66,6 +66,7 @@ test.describe('Admin RBAC, Hugging Face Anomaly Auditor, Pak-LLM Summary, App-Lo
 
     // Open Settings and configure 6-digit App-Lock PIN
     await page.getByTitle('Settings', { exact: true }).click();
+    await page.getByTestId('settings-tab-security').click();
     await page.getByTestId('applock-setup-pin-input').fill('482910');
     await page.getByTestId('lock-workspace-now-btn').click();
     await expect(page.getByTestId('applock-screen')).toBeVisible();
@@ -93,7 +94,7 @@ test.describe('Admin RBAC, Hugging Face Anomaly Auditor, Pak-LLM Summary, App-Lo
 
     // Create a new Group chat
     await page.getByTestId('new-chat-btn').click();
-    await page.getByLabel('Conversation type').selectOption('group');
+    await page.getByTestId('new-chat-type-group').click();
     await page.getByLabel('Conversation name').fill('Ummah Security Guild');
     await page.getByRole('button', { name: 'Create & Open' }).click();
 

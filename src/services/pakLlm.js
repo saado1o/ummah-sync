@@ -34,7 +34,7 @@ function buildLocalSovereignReply(prompt, action = 'chat') {
   if (/[\u0600-\u06FF]/.test(clean)) {
     return `وعلیکم السلام! میں پاک-ایل ایل ایم اے آئی (${PAK_LLM_MODEL}) ہوں، امت سنک کا واحد خودمختار اے آئی اسسٹنٹ۔ آپ نے پوچھا: "${clean}"۔ میں اردو ترجمہ، اسلامی آداب، اور کمیونٹی کمیونیکیشن میں آپ کی مدد کے لیے حاضر ہوں۔`;
   }
-  return `As-salamu alaykum! I am Pak-LLM AI (${PAK_LLM_MODEL}), the sole sovereign AI assistant in Ummah Sync. Regarding "${clean || 'your request'}": I can help draft respectful Islamic messages, translate into Nastaliq Urdu, summarize group threads, or answer community questions privately.`;
+  return `**As-salamu alaykum!** I am **Pak-LLM AI** (${PAK_LLM_MODEL}), the sole sovereign AI assistant in Ummah Sync.\n\n### How I can help\n- Draft respectful Islamic messages\n- Translate into clear Nastaliq Urdu\n- Summarize group threads\n- Answer community questions privately\n\n> Regarding "${clean || 'your request'}" — your conversation remains private and protected.`;
 }
 
 let pakLlmProxyWarmed = false;
@@ -205,9 +205,16 @@ export async function transcribeVoiceWithPakLlm({ audio, audioBase64, language =
   return await res.json();
 }
 
-export async function synthesizeVoiceWithPakLlm({ text, language = 'ur-PK', format = 'mp3', persona = 'zara-urdu' }) {
+export async function synthesizeVoiceWithPakLlm({
+  text,
+  language = 'en-GB',
+  format = 'mp3',
+  persona = 'sophia-en',
+  voice = persona,
+  speed = 0.98,
+}) {
   try {
-    const res = await voiceFetch({ action: 'synthesize', text, language, format, persona }, 20000);
+    const res = await voiceFetch({ action: 'synthesize', text, language, format, persona, voice, speed }, 20000);
     if (res.ok) {
       const data = await res.json();
       if (data?.audio_base64 || data?.audioBase64) {

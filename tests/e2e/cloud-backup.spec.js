@@ -236,6 +236,7 @@ test.describe('Cloud Backup to git-pub.space via SBF Account', () => {
       const back = page.getByRole('button', { name: 'Back to chats' });
       if (await back.isVisible().catch(() => false)) await back.click();
       await page.locator('button[title="Settings"]:visible').first().click();
+      await page.getByTestId('settings-tab-backup').click();
     };
 
     // Open Settings → Cloud Backup.
@@ -314,6 +315,7 @@ test.describe('Cloud Backup to git-pub.space via SBF Account', () => {
     const permissionsClose = page.getByRole('button', { name: 'Close permissions setup' });
     if (await permissionsClose.count()) await permissionsClose.first().click();
     await page.locator('button[title="Settings"]:visible').first().click();
+    await page.getByTestId('settings-tab-backup').click();
     await expect(page.getByTestId('cloud-backup-section')).toBeVisible();
     await expect(page.getByTestId('backup-error')).toContainText(/session expired/i);
     const reconnect = page.getByTestId('backup-reconnect-sbf');

@@ -6,7 +6,7 @@ import {
   Circle, Plus, CheckCheck, Volume2, Lock, KeyRound, EyeOff,
   Pin, Star, BarChart3, Reply, Edit3, Trash2, MonitorUp, Radio, Users, Sun, Moon,
   Flag, UserX, UserCheck, LifeBuoy, Forward, Copy, Archive, BellOff, Info,
-  CloudUpload, CloudDownload,
+  CloudUpload, CloudDownload, Globe, Check, AlertTriangle, User, Palette, Database, Download,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
@@ -35,6 +35,8 @@ import {
   synthesizeVoiceWithPakLlm,
   transcribeVoiceWithPakLlm,
 } from '../../services/pakLlm';
+import { prepareVoiceScript, selectVoiceProfile } from '../../services/voiceScript';
+import MarkdownMessage from './MarkdownMessage';
 import {
   ensureLocalIdentityKey,
   encryptMessage,
@@ -117,6 +119,38 @@ const formatBackupBytes = (bytes = 0) => {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 };
 
+const calcZakat = (form) => {
+  const amount = (value) => {
+    const n = Number.parseFloat(String(value ?? '').replace(/,/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const cash = amount(form.cash);
+  const gold = amount(form.gold);
+  const silver = amount(form.silver);
+  const investments = amount(form.investments);
+  const receivables = amount(form.receivables);
+  const liabilities = amount(form.liabilities);
+  const nisab = amount(form.nisabThreshold);
+  const totalAssets = cash + gold + silver + investments + receivables;
+  const netWealth = Math.max(0, totalAssets - liabilities);
+  const eligible = netWealth > 0 && (nisab === 0 || netWealth >= nisab);
+  const due = eligible ? netWealth * 0.025 : 0;
+  return { cash, gold, silver, investments, receivables, liabilities, totalAssets, netWealth, nisab, eligible, due };
+};
+
+const formatMoney = (value, currency = 'USD') => {
+  const n = Number(value) || 0;
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2,
+    }).format(n);
+  } catch {
+    return `${currency} ${n.toFixed(2)}`;
+  }
+};
+
 const formatBackupDate = (value) => {
   if (!value) return 'Never';
   const d = new Date(value);
@@ -144,6 +178,9 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     wallpaper: '',
     photoURL: user.photoURL || '',
     lastSeenPrivacy: 'everyone',
+    profilePhotoPrivacy: 'contacts',
+    aboutPrivacy: 'everyone',
+    onlinePrivacy: 'everyone',
     readReceipts: true,
   });
 
@@ -245,6 +282,32 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   });
   const [newChatName, setNewChatName] = useState('');
   const [newChatType, setNewChatType] = useState('direct'); // direct | group | channel | community | secret
+  const [newChatDescription, setNewChatDescription] = useState('');
+  const [newChatPrivacy, setNewChatPrivacy] = useState('private');
+  const [newChatError, setNewChatError] = useState('');
+  const [settingsTab, setSettingsTab] = useState('profile');
+  const [zakatForm, setZakatForm] = useState({
+    cash: '',
+    gold: '',
+    silver: '',
+    investments: '',
+    receivables: '',
+    liabilities: '',
+    nisabStandard: 'silver',
+    nisabThreshold: '600',
+    currency: 'USD',
+  });
+  const [zakatCopied, setZakatCopied] = useState(false);
+  const [consultForm, setConsultForm] = useState({
+    name: '',
+    email: '',
+    organization: '',
+    inquiryType: 'Enterprise messaging',
+    message: '',
+  });
+  const [consultStatus, setConsultStatus] = useState('idle'); // idle | sending | success | error
+  const [consultError, setConsultError] = useState('');
+  const [consultRef, setConsultRef] = useState('');
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptionsText, setPollOptionsText] = useState('After Fajr\nAfter Maghrib\nAfter Isha');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -857,10 +920,22 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     });
   };
 
+  const openNewChatModal = () => {
+    setNewChatType('direct');
+    setNewChatName('');
+    setNewChatDescription('');
+    setNewChatPrivacy('private');
+    setNewChatError('');
+    setShowModal('newChat');
+  };
+
   const handleCreateChat = (e) => {
     e.preventDefault();
     const clean = newChatName.trim();
-    if (!clean) return;
+    if (!clean) {
+      setNewChatError('Please enter a contact, group or channel name to continue.');
+      return;
+    }
     const prefixMap = {
       direct: '',
       group: 'Group: ',
@@ -872,20 +947,146 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     if (!chats.some((c) => c.id === fullName)) {
       setChats((prev) => [
         prev[0],
-        { id: fullName, name: fullName, type: newChatType === 'secret' ? 'direct' : newChatType, secret: newChatType === 'secret', pinned: false, unread: 0 },
+        {
+          id: fullName,
+          name: fullName,
+          type: newChatType === 'secret' ? 'direct' : newChatType,
+          secret: newChatType === 'secret',
+          description: newChatDescription.trim(),
+          privacy: newChatType === 'channel' || newChatType === 'community' ? newChatPrivacy : 'private',
+          pinned: false,
+          unread: 0,
+        },
         ...prev.slice(1),
       ]);
     }
     setActiveChatId(fullName);
     if (newChatType === 'secret') setDisappearingSecs(60);
     setNewChatName('');
+    setNewChatDescription('');
+    setNewChatError('');
     setShowModal(null);
     setMobileChatOpen(true);
+  };
+
+  const handleProfilePhotoSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type?.startsWith('image/')) {
+      setUploadError('Please choose an image file for your profile photo.');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setUploadError('Profile photo must be 2 MB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setProfile((prev) => ({ ...prev, photoURL: String(reader.result || '') }));
+      setUploadError('');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleDisableAppLock = async () => {
+    try {
+      const next = await configureAppLockPin(user.uid, '', {
+        autoLockSeconds: appLockCfg.autoLockSeconds,
+        lockOnTabBlur: appLockCfg.lockOnTabBlur,
+        privacyBlurOnHide: appLockCfg.privacyBlurOnHide,
+      });
+      setAppLockCfg(next);
+      setPinDraft('');
+      setPinSaveMsg('App-Lock PIN removed. Set a new PIN anytime to re-enable.');
+    } catch (err) {
+      setPinSaveMsg(err?.message || 'Could not update App-Lock settings.');
+    }
+  };
+
+  const handleExportChat = () => {
+    try {
+      const lines = rawMessages.map((m) => {
+        const when = new Date(m.timestamp || Date.now()).toLocaleString();
+        const who = m.isAi ? 'Pak-LLM AI' : (m.senderEmail || 'Member');
+        const body = m.audioBase64 ? '[Voice note]' : (m.fileName ? `[File: ${m.fileName}] ${m.text || ''}` : (m.text || ''));
+        return `[${when}] ${who}: ${body}`;
+      });
+      const content = `Ummah Sync — Chat export\nConversation: ${activeChatId}\nExported: ${new Date().toLocaleString()}\n\n${lines.join('\n')}\n`;
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `ummah-sync-${String(activeChatId).replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.txt`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      trackTelemetryEvent({ actorId: user.uid, eventType: 'chat_exported', category: 'feature', feature: 'export-chat', status: 'ok' });
+    } catch {
+      // ignore export error
+    }
+  };
+
+  const handleMarkChatUnread = (chatId) => {
+    setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, unread: Math.max(1, c.unread || 0) } : c)));
+    setShowChatInfo(false);
+    setSidebarTab('chats');
+    setFolderFilter('all');
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) setMobileChatOpen(false);
+  };
+
+  const handleSubmitConsult = async (e) => {
+    e?.preventDefault?.();
+    const name = consultForm.name.trim();
+    const email = consultForm.email.trim();
+    const message = consultForm.message.trim();
+    if (!name) { setConsultError('Please enter your full name.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setConsultError('Please enter a valid email address.'); return; }
+    if (message.length < 10) { setConsultError('Please describe your inquiry in at least 10 characters.'); return; }
+    setConsultError('');
+    setConsultStatus('sending');
+    try {
+      const res = await fetch('https://formspree.io/f/xjgapbez', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          name,
+          email,
+          organization: consultForm.organization.trim(),
+          inquiryType: consultForm.inquiryType,
+          message,
+          source: 'Ummah Sync — Consult SBF Consultancy (Pvt.) Ltd.',
+          _subject: `Ummah Sync consultation: ${consultForm.inquiryType}`,
+        }),
+      });
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      setConsultRef(`SBF-${Date.now().toString(36).toUpperCase().slice(-6)}`);
+      setConsultStatus('success');
+    } catch {
+      setConsultStatus('error');
+      setConsultError('We could not send your request right now. Please check your connection and try again, or email saad@sbf-consultancy.net.');
+    }
   };
 
   useEffect(() => {
     warmPakLlmProxy();
   }, []);
+
+  useEffect(() => {
+    if (showModal === 'profile') {
+      setSettingsTab('profile');
+    }
+    if (showModal === 'consult') {
+      setConsultStatus('idle');
+      setConsultError('');
+      setConsultForm((prev) => ({
+        ...prev,
+        name: prev.name || profile.name || '',
+        email: prev.email || user.email || (myIdentifier.includes('@') ? myIdentifier : ''),
+      }));
+    }
+  }, [showModal, profile.name, user.email, myIdentifier]);
 
   // Load git-pub.space cloud backup settings whenever Settings opens for an SBF session.
   useEffect(() => {
@@ -1306,7 +1507,14 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       let fullText = '';
       try {
         const result = await streamPakLlmChat({
-          messages: [{ role: 'user', content: prompt }],
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are Zara, the professional voice assistant of Pak-LLM AI in Ummah Sync by SBF Consultancy (Pvt.) Ltd. Answer in the same language as the user (clear professional English or Urdu). Reply in 2 to 4 fluent, natural, polite sentences suitable for speaking aloud. Avoid Markdown symbols, tables, emojis, and long lists.',
+            },
+            { role: 'user', content: prompt },
+          ],
           incognito: incognitoAI,
           onToken: (partial) => {
             fullText = partial;
@@ -1324,9 +1532,17 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
 
       let audioDataUrl = '';
       let durationSecs = Math.max(1, Math.ceil(fullText.length / 16));
+      const voiceProfile = selectVoiceProfile(fullText);
+      const spokenScript = prepareVoiceScript(fullText, { profile: voiceProfile });
       try {
-        const language = /[\u0600-\u06FF]/.test(fullText) ? 'ur-PK' : 'en-PK';
-        const audio = await synthesizeVoiceWithPakLlm({ text: fullText, language, format: 'mp3' });
+        const audio = await synthesizeVoiceWithPakLlm({
+          text: spokenScript || fullText,
+          language: voiceProfile.language,
+          format: 'mp3',
+          persona: voiceProfile.persona,
+          voice: voiceProfile.voice,
+          speed: voiceProfile.speed,
+        });
         const b64 = audio?.audio_base64 || audio?.audioBase64;
         if (b64) {
           const raw = String(b64);
@@ -1345,12 +1561,19 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         audioBase64: audioDataUrl || null,
         durationSecs,
         voiceTranscript: prompt,
+        voiceProfile: voiceProfile.label,
       }));
 
       if (!audioDataUrl && typeof window !== 'undefined' && window.speechSynthesis) {
         try {
-          const utterance = new SpeechSynthesisUtterance(fullText);
-          utterance.lang = /[\u0600-\u06FF]/.test(fullText) ? 'ur-PK' : 'en-US';
+          const utterance = new SpeechSynthesisUtterance(spokenScript || fullText);
+          utterance.lang = voiceProfile.language;
+          const preferredVoice =
+            window.speechSynthesis.getVoices?.().find((v) => /en-GB/i.test(v.lang) && /female|sophia|google uk english female/i.test(v.name)) ||
+            window.speechSynthesis.getVoices?.().find((v) => /^en-GB/i.test(v.lang)) ||
+            null;
+          if (preferredVoice) utterance.voice = preferredVoice;
+          utterance.rate = 0.98;
           window.speechSynthesis.speak(utterance);
         } catch {
           // ignore browser TTS failures
@@ -1598,6 +1821,23 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   }
 
   const pinnedMessage = rawMessages.find((m) => m.id === pinnedMsgId);
+  const zakatResult = calcZakat(zakatForm);
+  const updateZakatField = (key, value) => {
+    setZakatForm((prev) => ({ ...prev, [key]: value }));
+    setZakatCopied(false);
+  };
+  const zakatSummaryText = () => {
+    const c = zakatForm.currency;
+    return [
+      'Ummah Sync — Zakat calculation',
+      `Currency: ${c}`,
+      `Total assets: ${formatMoney(zakatResult.totalAssets, c)}`,
+      `Liabilities: ${formatMoney(zakatResult.liabilities, c)}`,
+      `Net wealth: ${formatMoney(zakatResult.netWealth, c)}`,
+      `Nisab threshold (${zakatForm.nisabStandard}): ${formatMoney(zakatResult.nisab, c)}`,
+      zakatResult.eligible ? `Zakat due (2.5%): ${formatMoney(zakatResult.due, c)}` : 'Status: Below Nisab — no Zakat due',
+    ].join('\n');
+  };
 
   return (
     <div className={`app-container ${mobileChatOpen ? 'chat-open' : ''} ${isPrivacyBlurred ? 'privacy-blurred' : ''}`} onClick={resumeAudio}>
@@ -1731,7 +1971,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
               data-testid="new-chat-btn"
               className="icon-btn"
               title="New Chat / Group / Channel / Community"
-              onClick={() => setShowModal('newChat')}
+              onClick={openNewChatModal}
             >
               <Plus size={21} />
             </button>
@@ -1919,7 +2159,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           </div>
         )}
 
-        {/* Floating Pak-LLM AI FAB (Meta AI-style ring button) */}
+        {/* Floating Pak-LLM AI FAB (Floating AI assistant button) */}
         <button
           type="button"
           className="pak-llm-fab"
@@ -2040,11 +2280,17 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
               : 'Messages in this chat are private and encrypted. Tap the shield icon to check your security number.'}
           </div>
 
-          {visibleMessages.map((msg) => {
+          {visibleMessages.map((msg, msgIndex) => {
             const isMe = msg.senderId === user.uid;
             const isRtl = /[\u0600-\u06FF]/.test(msg.text || '');
+            const isStreamingAi = msg.isAi && isAILoading && msgIndex === visibleMessages.length - 1;
             return (
-              <div key={msg.id} data-testid="chat-message" data-voice-ai={msg.isVoiceAi ? 'true' : undefined} className={`message ${isMe ? 'sent' : 'received'}`}>
+              <div
+                key={msg.id}
+                data-testid="chat-message"
+                data-voice-ai={msg.isVoiceAi ? 'true' : undefined}
+                className={`message ${isMe ? 'sent' : 'received'} ${msg.isAi ? 'ai-message' : ''}`}
+              >
                 {!isMe && (
                   <div className="message-sender-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span>{msg.senderEmail}</span>
@@ -2059,7 +2305,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                 )}
 
                 <div
-                  className="message-bubble"
+                  className={`message-bubble ${msg.isAi ? 'ai-response-bubble' : ''} ${isStreamingAi ? 'is-streaming' : ''}`}
                   dir={isRtl ? 'rtl' : 'ltr'}
                   data-testid={msg.isVoiceAi ? 'voice-ai-message' : undefined}
                 >
@@ -2070,7 +2316,11 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                     <span className="deleted-msg-text">🚫 This message was deleted</span>
                   ) : (
                     <>
-                      {msg.text && msg.text !== 'Voice Note' && <span>{msg.text}</span>}
+                      {msg.text && msg.text !== 'Voice Note' && (
+                        msg.isAi
+                          ? <MarkdownMessage text={msg.text} className="ai-response-content" />
+                          : <span>{msg.text}</span>
+                      )}
                       {msg.edited && <em style={{ fontSize: '0.7rem', opacity: 0.7, marginLeft: 6 }}>(edited)</em>}
                     </>
                   )}
@@ -2108,6 +2358,11 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                       >
                         {playbackSpeed}x
                       </button>
+                    </div>
+                  )}
+                  {msg.isVoiceAi && msg.voiceProfile && (
+                    <div className="voice-ai-profile" data-testid="voice-ai-profile">
+                      <Sparkles size={11} /> {msg.voiceProfile}
                     </div>
                   )}
 
@@ -2326,7 +2581,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         </div>
       </div>
 
-      {/* WHATSAPP-STYLE RIGHT CONTACT / GROUP INFO DRAWER */}
+      {/* Right CONTACT / GROUP INFO DRAWER */}
       {showChatInfo && (
         <aside className="chat-info-drawer" data-testid="chat-info-drawer" aria-label="Chat Info">
           <div className="modal-header">
@@ -2341,6 +2596,12 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             <span style={{ fontSize: '0.8rem', color: 'var(--wa-text-sub)' }}>
               {isAiChat ? 'Built-in Pak-LLM AI Assistant' : 'Private & encrypted conversation'}
             </span>
+            {activeChatObj?.description && (
+              <span style={{ fontSize: '0.78rem', color: 'var(--wa-text-sub)', marginTop: 4 }}>{activeChatObj.description}</span>
+            )}
+            {activeChatObj?.secret && (
+              <span className="settings-status-badge" style={{ marginTop: 6 }}><Lock size={11} /> Secret chat · self-destructing</span>
+            )}
           </div>
           <div className="chat-info-section">
             <button type="button" data-testid="info-pin-chat" className="btn-secondary" onClick={() => toggleChatFlag(activeChatId, 'pinned')}>
@@ -2351,6 +2612,12 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             </button>
             <button type="button" data-testid="info-archive-chat" className="btn-secondary" onClick={() => { toggleChatFlag(activeChatId, 'archived'); setShowChatInfo(false); }}>
               <Archive size={15} /> {activeChatObj?.archived ? 'Unarchive Chat' : 'Archive Chat'}
+            </button>
+            <button type="button" data-testid="info-mark-unread-btn" className="btn-secondary" onClick={() => handleMarkChatUnread(activeChatId)}>
+              <Circle size={15} /> Mark as Unread
+            </button>
+            <button type="button" data-testid="export-chat-btn" className="btn-secondary" onClick={handleExportChat}>
+              <FileText size={15} /> Export Chat (.txt)
             </button>
             <button type="button" data-testid="info-clear-chat" className="btn-secondary" style={{ color: '#991b1b', borderColor: '#fca5a5', background: '#fef2f2' }} onClick={handleClearChat}>
               <Trash2 size={15} /> Clear Messages
@@ -2539,32 +2806,148 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       {/* MODALS */}
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(null)}>
-          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+          <div
+            className={`modal-sheet ${
+              showModal === 'profile'
+                ? 'settings-sheet'
+                : showModal === 'newChat'
+                  ? 'newchat-sheet'
+                  : showModal === 'zakat' || showModal === 'consult'
+                    ? 'feature-sheet'
+                    : ''
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
             {showModal === 'newChat' && (
-              <>
-                <div className="modal-header">
-                  <h3>New Conversation</h3>
-                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+              <div className="newchat-sheet-inner">
+                <div className="modal-header feature-modal-header">
+                  <span className="feature-modal-icon"><MessageSquare size={19} /></span>
+                  <div style={{ flex: 1 }}>
+                    <h3>New Conversation</h3>
+                    <p className="feature-modal-sub">Choose how you want to connect with your community.</p>
+                  </div>
+                  <button type="button" className="feature-close-btn" aria-label="Close new conversation" onClick={() => setShowModal(null)}>
+                    <X size={20} />
+                  </button>
                 </div>
-                <form className="modal-body" onSubmit={handleCreateChat}>
-                  <select aria-label="Conversation type" className="modal-input" value={newChatType} onChange={(e) => setNewChatType(e.target.value)}>
-                    <option value="direct">1:1 Encrypted Chat</option>
-                    <option value="group">Group Chat</option>
-                    <option value="channel">Broadcast Channel (Masjid / Org)</option>
-                    <option value="community">Community Hub</option>
-                    <option value="secret">Secret Chat (60s Self-Destruct)</option>
-                  </select>
-                  <input
-                    aria-label="Conversation name"
-                    className="modal-input"
-                    placeholder="Contact email/phone or Group/Channel name"
-                    value={newChatName}
-                    onChange={(e) => setNewChatName(e.target.value)}
-                    required
-                  />
-                  <button type="submit" className="modal-btn" style={{ width: '100%' }}>Create &amp; Open</button>
+                <form className="modal-body newchat-body" onSubmit={handleCreateChat}>
+                  <div className="newchat-type-grid" role="group" aria-label="Conversation type">
+                    {[
+                      { id: 'direct', title: 'Direct chat', desc: '1:1 encrypted', icon: <MessageSquare size={17} /> },
+                      { id: 'group', title: 'Group', desc: 'Community circle', icon: <Users size={17} /> },
+                      { id: 'channel', title: 'Channel', desc: 'One-way broadcast', icon: <Radio size={17} /> },
+                      { id: 'community', title: 'Community', desc: 'Hub for groups', icon: <Globe size={17} /> },
+                      { id: 'secret', title: 'Secret chat', desc: '60s self-destruct', icon: <Lock size={17} /> },
+                    ].map((type) => (
+                      <button
+                        key={type.id}
+                        type="button"
+                        className={`conversation-type-card ${newChatType === type.id ? 'active' : ''}`}
+                        data-testid={`new-chat-type-${type.id}`}
+                        aria-pressed={newChatType === type.id}
+                        onClick={() => { setNewChatType(type.id); setNewChatError(''); }}
+                      >
+                        <span className="conversation-type-icon">{type.icon}</span>
+                        <span>
+                          <strong>{type.title}</strong>
+                          <small>{type.desc}</small>
+                        </span>
+                        {newChatType === type.id && <Check size={15} className="conversation-type-check" />}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="newchat-field">
+                    <label htmlFor="new-chat-name">
+                      {newChatType === 'direct' ? 'Contact email, phone or @handle' : 'Conversation name'}
+                    </label>
+                    <input
+                      id="new-chat-name"
+                      aria-label="Conversation name"
+                      className="modal-input"
+                      placeholder={
+                        newChatType === 'direct'
+                          ? 'name@example.com, +92… or @handle'
+                          : newChatType === 'channel'
+                            ? 'e.g. Masjid Announcements'
+                            : newChatType === 'community'
+                              ? 'e.g. Ummah Study Hub'
+                              : newChatType === 'secret'
+                                ? 'e.g. Imam Consultation'
+                                : 'e.g. Weekend Halaqah Group'
+                      }
+                      value={newChatName}
+                      onChange={(e) => { setNewChatName(e.target.value); setNewChatError(''); }}
+                      autoFocus
+                      required
+                    />
+                  </div>
+
+                  {newChatType !== 'direct' && (
+                    <div className="newchat-field">
+                      <label htmlFor="new-chat-description">Description <span className="optional-tag">Optional</span></label>
+                      <textarea
+                        id="new-chat-description"
+                        aria-label="Conversation description"
+                        className="modal-input"
+                        rows={2}
+                        placeholder="What is this conversation about?"
+                        value={newChatDescription}
+                        onChange={(e) => setNewChatDescription(e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  {(newChatType === 'channel' || newChatType === 'community') && (
+                    <div className="newchat-field">
+                      <label>Visibility</label>
+                      <div className="newchat-visibility-row" role="group" aria-label="Visibility">
+                        {[
+                          { id: 'private', title: 'Private', desc: 'Invite only' },
+                          { id: 'public', title: 'Discoverable', desc: 'Searchable in community' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`newchat-visibility-btn ${newChatPrivacy === opt.id ? 'active' : ''}`}
+                            aria-pressed={newChatPrivacy === opt.id}
+                            onClick={() => setNewChatPrivacy(opt.id)}
+                          >
+                            <strong>{opt.title}</strong>
+                            <small>{opt.desc}</small>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="newchat-note">
+                    {newChatType === 'secret' ? (
+                      <><Lock size={13} /> Messages in a secret chat self-destruct after 60 seconds and are not stored on your backup.</>
+                    ) : newChatType === 'channel' ? (
+                      <><Radio size={13} /> Only admins can post. Members follow updates and react.</>
+                    ) : newChatType === 'community' ? (
+                      <><Globe size={13} /> Communities bring announcements, groups and events together.</>
+                    ) : (
+                      <><ShieldCheck size={13} /> Your conversation stays encrypted and private by default.</>
+                    )}
+                  </div>
+
+                  {newChatError && <div className="newchat-error" role="alert">{newChatError}</div>}
+
+                  <div className="feature-modal-actions">
+                    <button type="button" className="btn-secondary" onClick={() => setShowModal(null)}>Cancel</button>
+                    <button
+                      type="submit"
+                      className="modal-btn feature-primary-btn"
+                      data-testid="new-chat-submit-btn"
+                      disabled={!newChatName.trim()}
+                    >
+                      Create &amp; Open
+                    </button>
+                  </div>
                 </form>
-              </>
+              </div>
             )}
 
             {showModal === 'safety' && (
@@ -2627,373 +3010,931 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
 
             {showModal === 'profile' && (
               <>
-                <div className="modal-header">
-                  <h3>Profile, Privacy &amp; 2FA Settings</h3>
-                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
-                </div>
-                <div className="modal-body">
-                  <input type="file" ref={profilePicInputRef} style={{ display: 'none' }} accept="image/*" onChange={handleFileUpload} />
-                  <input className="modal-input" placeholder="Display Name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
-                  <input className="modal-input" placeholder="About" value={profile.about} onChange={(e) => setProfile({ ...profile, about: e.target.value })} />
-                  <select className="modal-input" value={profile.theme} onChange={(e) => setProfile({ ...profile, theme: e.target.value })}>
-                    <option value="light">Light Theme</option>
-                    <option value="dark">Dark Theme</option>
-                  </select>
-                  <select aria-label="Last Seen Privacy" className="modal-input" value={profile.lastSeenPrivacy} onChange={(e) => setProfile({ ...profile, lastSeenPrivacy: e.target.value })}>
-                    <option value="everyone">Last Seen: Everyone</option>
-                    <option value="contacts">Last Seen: My Contacts</option>
-                    <option value="nobody">Last Seen: Nobody</option>
-                  </select>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.86rem' }}>
-                    <input type="checkbox" checked={profile.readReceipts} onChange={(e) => setProfile({ ...profile, readReceipts: e.target.checked })} />
-                    Send Read Receipts (Blue Ticks)
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem' }}>
-                    <input
-                      type="checkbox"
-                      data-testid="telemetry-consent-toggle"
-                      checked={telemetryEnabled}
-                      onChange={(e) => { setTelemetryEnabled(e.target.checked); setTelemetryConsent(e.target.checked); }}
-                    />
-                    Share anonymized QA &amp; reliability telemetry (Zero PII, ISO 27701 / PECA)
-                  </label>
-                  <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#022c22', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Lock size={14} /> App-Lock PIN Protection
-                    </div>
-                    <input
-                      aria-label="Two-Step Verification PIN"
-                      data-testid="applock-setup-pin-input"
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={8}
-                      className="modal-input"
-                      placeholder={appLockCfg.enabled ? 'Enter new 4–8 digit PIN to change' : 'Set 4–8 digit App-Lock PIN'}
-                      value={pinDraft}
-                      onChange={(e) => { setPinDraft(e.target.value.replace(/\D/g, '')); setPinSaveMsg(''); }}
-                    />
-                    <select
-                      aria-label="Auto-lock timer"
-                      data-testid="applock-autolock-select"
-                      className="modal-input"
-                      value={appLockCfg.autoLockSeconds}
-                      onChange={(e) => setAppLockCfg((prev) => ({ ...prev, autoLockSeconds: Number(e.target.value) }))}
-                    >
-                      {AUTO_LOCK_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem' }}>
-                      <input
-                        type="checkbox"
-                        checked={appLockCfg.lockOnTabBlur}
-                        onChange={(e) => setAppLockCfg((prev) => ({ ...prev, lockOnTabBlur: e.target.checked }))}
-                      />
-                      Auto-lock immediately when switching tabs
-                    </label>
-                    {pinSaveMsg && <div style={{ fontSize: '0.78rem', color: '#059669' }}>{pinSaveMsg}</div>}
-                    {(appLockCfg.enabled || pinDraft.length >= 4) && (
-                      <button
-                        type="button"
-                        data-testid="lock-workspace-now-btn"
-                        className="btn-secondary"
-                        onClick={async () => {
-                          if (pinDraft.length >= 4) {
-                            const next = await configureAppLockPin(user.uid, pinDraft, {
-                              autoLockSeconds: appLockCfg.autoLockSeconds,
-                              lockOnTabBlur: appLockCfg.lockOnTabBlur,
-                            });
-                            setAppLockCfg(next);
-                            setPinDraft('');
-                          }
-                          setShowModal(null);
-                          setIsLockedBy2FA(true);
-                        }}
-                      >
-                        Lock Workspace Now (Test 2FA)
-                      </button>
-                    )}
+                <div className="modal-header settings-header">
+                  <span className="settings-header-icon"><Settings size={19} /></span>
+                  <div style={{ flex: 1 }}>
+                    <h3>Profile, Privacy &amp; 2FA Settings</h3>
+                    <p className="feature-modal-sub">Manage your profile, privacy, security and data.</p>
                   </div>
-                  {uploadError && (
-                    <div style={{ fontSize: '0.8rem', color: '#b91c1c', background: '#fef2f2', padding: '0.5rem 0.7rem', borderRadius: 8 }}>
-                      {uploadError}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="open-permissions-from-settings"
-                    className="btn-secondary"
-                    style={{ color: '#022c22', borderColor: '#059669', background: '#ecfdf5' }}
-                    onClick={() => { setShowModal(null); setShowPermissionsWizard(true); }}
-                  >
-                    Manage App Permissions (Mic, Camera, Alerts)
+                  <button type="button" className="feature-close-btn" aria-label="Close settings" data-testid="settings-close-btn" onClick={() => setShowModal(null)}>
+                    <X size={20} />
                   </button>
-                  <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={handleSaveProfile}>Save Settings</button>
+                </div>
 
-                  {!isDemo && (
-                    <div className="cloud-backup-card" data-testid="cloud-backup-section">
-                      <div className="cloud-backup-head">
-                        <span className="cloud-backup-icon"><CloudUpload size={17} /></span>
-                        <div>
-                          <strong>Cloud Backup</strong>
-                          <span>Encrypted to your @git-pub.space account</span>
+                <div className="settings-tabs" role="tablist" aria-label="Settings sections">
+                  {[
+                    ['profile', 'Profile', <User size={15} />],
+                    ['privacy', 'Privacy', <ShieldCheck size={15} />],
+                    ['security', 'Security & 2FA', <Lock size={15} />],
+                    ['backup', 'Backup', <CloudUpload size={15} />],
+                    ['safety', 'Safety', <LifeBuoy size={15} />],
+                  ].map(([id, label, icon]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={settingsTab === id}
+                      data-testid={`settings-tab-${id}`}
+                      className={`settings-tab ${settingsTab === id ? 'active' : ''}`}
+                      onClick={() => setSettingsTab(id)}
+                    >
+                      {icon}<span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="modal-body settings-body">
+                  {settingsTab === 'profile' && (
+                    <div className="settings-panel" role="tabpanel" data-testid="settings-panel-profile">
+                      <div className="settings-card settings-identity-card">
+                        <div className="settings-avatar-wrap">
+                          {profile.photoURL ? (
+                            <img src={profile.photoURL} alt="Profile photo" className="settings-avatar-img" data-testid="settings-profile-photo" />
+                          ) : (
+                            <div className="settings-avatar-fallback">{(profile.name || myIdentifier || 'S').charAt(0).toUpperCase()}</div>
+                          )}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <strong>Profile photo</strong>
+                            <span className="settings-card-sub">JPG or PNG up to 2 MB</span>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                              <button type="button" className="btn-secondary" data-testid="profile-photo-btn" onClick={() => profilePicInputRef.current?.click()}>
+                                <Palette size={14} /> Change photo
+                              </button>
+                              {profile.photoURL && (
+                                <button type="button" className="btn-secondary" onClick={() => setProfile((p) => ({ ...p, photoURL: '' }))}>
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <input type="file" ref={profilePicInputRef} data-testid="profile-photo-input" style={{ display: 'none' }} accept="image/*" onChange={handleProfilePhotoSelect} />
+                      </div>
+
+                      <div className="settings-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon"><User size={16} /></span>
+                          <div><strong>Your profile</strong><span>How you appear across Ummah Sync</span></div>
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-display-name">Display name</label>
+                          <input
+                            id="settings-display-name"
+                            className="modal-input"
+                            placeholder="Display Name"
+                            value={profile.name}
+                            onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                          />
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-about">About</label>
+                          <input
+                            id="settings-about"
+                            className="modal-input"
+                            placeholder="About"
+                            value={profile.about}
+                            onChange={(e) => setProfile({ ...profile, about: e.target.value })}
+                          />
+                        </div>
+                        <div className="settings-field">
+                          <label>Appearance</label>
+                          <div className="theme-options" role="radiogroup" aria-label="Theme">
+                            {[
+                              ['light', 'Light', <Sun key="sun" size={16} />, 'Clean daylight palette'],
+                              ['dark', 'Dark', <Moon key="moon" size={16} />, 'Low-light emerald obsidian'],
+                            ].map(([value, label, icon, desc]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={profile.theme === value}
+                                data-testid={`theme-option-${value}`}
+                                className={`theme-option ${profile.theme === value ? 'active' : ''}`}
+                                onClick={() => {
+                                  setProfile((p) => ({ ...p, theme: value }));
+                                  document.documentElement.setAttribute('data-theme', value);
+                                }}
+                              >
+                                <span className="theme-option-icon">{icon}</span>
+                                <span><strong>{label}</strong><small>{desc}</small></span>
+                                {profile.theme === value && <Check size={15} />}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       </div>
 
-                      {!isSbfBackupEligible ? (
-                        <p className="cloud-backup-note">
-                          Sign in with your SBF Account to back up and restore your profile, chat history, and media on git-pub.space.
-                        </p>
-                      ) : backupLoading && !backupSettings ? (
-                        <p className="cloud-backup-note">Loading backup settings…</p>
-                      ) : !backupSettings?.enabled ? (
-                        <>
-                          <p className="cloud-backup-note">
-                            Keep your profile, chat history, and media safely backed up on git-pub.space. Your backup is encrypted and only visible to your SBF Account.
-                          </p>
-                          <label className="cloud-backup-check">
-                            <input
-                              type="checkbox"
-                              data-testid="backup-consent-checkbox"
-                              checked={backupConsent}
-                              onChange={(e) => setBackupConsent(e.target.checked)}
-                              disabled={backupBusy}
-                            />
-                            <span>
-                              I agree to store my Ummah Sync data on my git-pub.space account. I can delete the backup at any time.
-                            </span>
-                          </label>
-                          <div className="cloud-backup-row">
-                            <label className="cloud-backup-check cloud-backup-check--inline">
-                              <input
-                                type="checkbox"
-                                data-testid="backup-include-media-checkbox"
-                                checked={backupIncludeMedia}
-                                onChange={(e) => setBackupIncludeMedia(e.target.checked)}
-                                disabled={backupBusy}
-                              />
-                              <span>Include photos, voice notes, and files</span>
-                            </label>
-                            <select
-                              aria-label="Backup schedule"
-                              className="cloud-backup-select"
-                              value={backupSchedule}
-                              onChange={(e) => setBackupSchedule(e.target.value)}
-                              disabled={backupBusy}
-                            >
-                              <option value="manual">Manual backup</option>
-                              <option value="daily">Daily</option>
-                              <option value="weekly">Weekly</option>
-                            </select>
-                          </div>
-                          <button
-                            type="button"
-                            className="cloud-backup-primary"
-                            data-testid="enable-backup-btn"
-                            disabled={!backupConsent || backupBusy}
-                            onClick={handleEnableCloudBackup}
+                      <div className="settings-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon"><ShieldCheck size={16} /></span>
+                          <div><strong>Account</strong><span>{myIdentifier}</span></div>
+                        </div>
+                        <div className="settings-meta-row"><span>Sign-in</span><strong>{isDemo ? 'Demo session' : (user.provider === 'sbf-account' || user.sub) ? 'SBF Account' : 'Firebase Account'}</strong></div>
+                        <div className="settings-meta-row"><span>Encryption</span><strong>End-to-end protected</strong></div>
+                        <div className="settings-meta-row"><span>App-Lock 2FA</span><strong>{appLockCfg.enabled ? 'Enabled' : 'Not set'}</strong></div>
+                      </div>
+
+                      {uploadError && <div className="settings-inline-error" role="alert">{uploadError}</div>}
+                    </div>
+                  )}
+
+                  {settingsTab === 'privacy' && (
+                    <div className="settings-panel" role="tabpanel" data-testid="settings-panel-privacy">
+                      <div className="settings-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon"><ShieldCheck size={16} /></span>
+                          <div><strong>Who can see your info</strong><span>Control your visibility across chats</span></div>
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-last-seen">Last seen</label>
+                          <select
+                            id="settings-last-seen"
+                            aria-label="Last Seen Privacy"
+                            className="modal-input"
+                            value={profile.lastSeenPrivacy}
+                            onChange={(e) => setProfile({ ...profile, lastSeenPrivacy: e.target.value })}
                           >
-                            <CloudUpload size={15} /> Turn On Cloud Backup
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <div className="cloud-backup-status-row">
-                            <span className="cloud-backup-on-badge">Backup on</span>
-                            <span className="cloud-backup-account">{user.email || 'SBF Account'}</span>
+                            <option value="everyone">Everyone</option>
+                            <option value="contacts">My contacts</option>
+                            <option value="nobody">Nobody</option>
+                          </select>
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-photo-privacy">Profile photo</label>
+                          <select
+                            id="settings-photo-privacy"
+                            aria-label="Profile Photo Privacy"
+                            className="modal-input"
+                            value={profile.profilePhotoPrivacy || 'contacts'}
+                            onChange={(e) => setProfile({ ...profile, profilePhotoPrivacy: e.target.value })}
+                          >
+                            <option value="everyone">Everyone</option>
+                            <option value="contacts">My contacts</option>
+                            <option value="nobody">Nobody</option>
+                          </select>
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-about-privacy">About</label>
+                          <select
+                            id="settings-about-privacy"
+                            aria-label="About Privacy"
+                            className="modal-input"
+                            value={profile.aboutPrivacy || 'everyone'}
+                            onChange={(e) => setProfile({ ...profile, aboutPrivacy: e.target.value })}
+                          >
+                            <option value="everyone">Everyone</option>
+                            <option value="contacts">My contacts</option>
+                            <option value="nobody">Nobody</option>
+                          </select>
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-online-privacy">Online status</label>
+                          <select
+                            id="settings-online-privacy"
+                            aria-label="Online Status Privacy"
+                            className="modal-input"
+                            value={profile.onlinePrivacy || 'everyone'}
+                            onChange={(e) => setProfile({ ...profile, onlinePrivacy: e.target.value })}
+                          >
+                            <option value="everyone">Everyone</option>
+                            <option value="contacts">My contacts</option>
+                            <option value="nobody">Nobody</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="settings-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon"><MessageSquare size={16} /></span>
+                          <div><strong>Conversation privacy</strong><span>Choose how your activity is shared</span></div>
+                        </div>
+                        <label className="settings-toggle-row">
+                          <span><strong>Send read receipts</strong><small>Show blue ticks and read status in chats</small></span>
+                          <input
+                            type="checkbox"
+                            checked={profile.readReceipts}
+                            onChange={(e) => setProfile({ ...profile, readReceipts: e.target.checked })}
+                          />
+                        </label>
+                        <label className="settings-toggle-row">
+                          <span><strong>Blur chats when app loses focus</strong><small>Hide message previews in the app switcher</small></span>
+                          <input
+                            type="checkbox"
+                            checked={appLockCfg.privacyBlurOnHide}
+                            onChange={(e) => setAppLockCfg((prev) => ({ ...prev, privacyBlurOnHide: e.target.checked }))}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="settings-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon"><Database size={16} /></span>
+                          <div><strong>Diagnostics &amp; telemetry</strong><span>Privacy-preserving product quality signals</span></div>
+                        </div>
+                        <label className="settings-toggle-row">
+                          <span><strong>Share anonymized QA &amp; reliability telemetry</strong><small>Zero PII · ISO 27701 / PECA aligned</small></span>
+                          <input
+                            type="checkbox"
+                            data-testid="telemetry-consent-toggle"
+                            checked={telemetryEnabled}
+                            onChange={(e) => { setTelemetryEnabled(e.target.checked); setTelemetryConsent(e.target.checked); }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {settingsTab === 'security' && (
+                    <div className="settings-panel" role="tabpanel" data-testid="settings-panel-security">
+                      <div className="settings-card">
+                        <div className="settings-card-head" style={{ alignItems: 'flex-start' }}>
+                          <span className="settings-card-icon"><Lock size={16} /></span>
+                          <div style={{ flex: 1 }}>
+                            <strong>App-Lock PIN Protection</strong>
+                            <span>Two-step verification for your workspace</span>
                           </div>
+                          <span className={`settings-status-badge ${appLockCfg.enabled ? 'is-on' : ''}`}>
+                            {appLockCfg.enabled ? 'Active' : 'Not set'}
+                          </span>
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-applock-pin">{appLockCfg.enabled ? 'Change App-Lock PIN' : 'Create App-Lock PIN'}</label>
+                          <input
+                            id="settings-applock-pin"
+                            aria-label="Two-Step Verification PIN"
+                            data-testid="applock-setup-pin-input"
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={8}
+                            className="modal-input"
+                            placeholder={appLockCfg.enabled ? 'Enter new 4–8 digit PIN to change' : 'Set 4–8 digit App-Lock PIN'}
+                            value={pinDraft}
+                            onChange={(e) => { setPinDraft(e.target.value.replace(/\D/g, '')); setPinSaveMsg(''); }}
+                          />
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="settings-autolock">Auto-lock after inactivity</label>
+                          <select
+                            id="settings-autolock"
+                            aria-label="Auto-lock timer"
+                            data-testid="applock-autolock-select"
+                            className="modal-input"
+                            value={appLockCfg.autoLockSeconds}
+                            onChange={(e) => setAppLockCfg((prev) => ({ ...prev, autoLockSeconds: Number(e.target.value) }))}
+                          >
+                            {AUTO_LOCK_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <label className="settings-toggle-row">
+                          <span><strong>Auto-lock on tab switch</strong><small>Lock immediately when you switch tabs or apps</small></span>
+                          <input
+                            type="checkbox"
+                            checked={appLockCfg.lockOnTabBlur}
+                            onChange={(e) => setAppLockCfg((prev) => ({ ...prev, lockOnTabBlur: e.target.checked }))}
+                          />
+                        </label>
+                        {pinSaveMsg && (
+                          <div className="settings-inline-success" role="status" data-testid="applock-save-message">
+                            <Check size={14} />{pinSaveMsg}
+                          </div>
+                        )}
+                        <div className="settings-inline-actions">
+                          {(appLockCfg.enabled || pinDraft.length >= 4) && (
+                            <button
+                              type="button"
+                              data-testid="lock-workspace-now-btn"
+                              className="btn-secondary"
+                              onClick={async () => {
+                                if (pinDraft.length >= 4) {
+                                  const next = await configureAppLockPin(user.uid, pinDraft, {
+                                    autoLockSeconds: appLockCfg.autoLockSeconds,
+                                    lockOnTabBlur: appLockCfg.lockOnTabBlur,
+                                    privacyBlurOnHide: appLockCfg.privacyBlurOnHide,
+                                  });
+                                  setAppLockCfg(next);
+                                  setPinDraft('');
+                                }
+                                setShowModal(null);
+                                setIsLockedBy2FA(true);
+                              }}
+                            >
+                              <Lock size={14} /> Lock Workspace Now (Test 2FA)
+                            </button>
+                          )}
+                          {appLockCfg.enabled && (
+                            <button type="button" className="settings-link-danger" data-testid="disable-applock-btn" onClick={handleDisableAppLock}>
+                              Turn off App-Lock
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="settings-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon"><ShieldCheck size={16} /></span>
+                          <div><strong>Device permissions</strong><span>Control mic, camera and notification access</span></div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="open-permissions-from-settings"
+                          className="btn-secondary settings-wide-btn"
+                          onClick={() => { setShowModal(null); setShowPermissionsWizard(true); }}
+                        >
+                          Manage App Permissions (Mic, Camera, Alerts)
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary settings-wide-btn"
+                          onClick={() => setShowModal('safety')}
+                        >
+                          <ShieldCheck size={15} /> Verify Safety Number
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {settingsTab === 'backup' && (
+                    <div className="settings-panel" role="tabpanel" data-testid="settings-panel-backup">
+                      <div className="cloud-backup-card" data-testid="cloud-backup-section">
+                        <div className="cloud-backup-head">
+                          <span className="cloud-backup-icon"><CloudUpload size={17} /></span>
+                          <div>
+                            <strong>Cloud Backup</strong>
+                            <span>Encrypted to your @git-pub.space account</span>
+                          </div>
+                        </div>
+
+                        {!isSbfBackupEligible ? (
                           <p className="cloud-backup-note">
-                            Last backup: <strong>{backupSettings.lastBackupAt ? formatBackupDate(backupSettings.lastBackupAt) : 'Never'}</strong>. Backups are encrypted and tied to your git-pub.space account.
+                            Sign in with your SBF Account to back up and restore your profile, chat history, and media on git-pub.space.
                           </p>
-                          <div className="cloud-backup-row">
-                            <label className="cloud-backup-check cloud-backup-check--inline">
+                        ) : backupLoading && !backupSettings ? (
+                          <p className="cloud-backup-note">Loading backup settings…</p>
+                        ) : !backupSettings?.enabled ? (
+                          <>
+                            <p className="cloud-backup-note">
+                              Keep your profile, chat history, and media safely backed up on git-pub.space. Your backup is encrypted and only visible to your SBF Account.
+                            </p>
+                            <label className="cloud-backup-check">
                               <input
                                 type="checkbox"
-                                data-testid="backup-include-media-checkbox"
-                                checked={backupIncludeMedia}
-                                onChange={(e) => handleUpdateBackupPreferences({ includesMedia: e.target.checked })}
+                                data-testid="backup-consent-checkbox"
+                                checked={backupConsent}
+                                onChange={(e) => setBackupConsent(e.target.checked)}
                                 disabled={backupBusy}
                               />
-                              <span>Include media</span>
+                              <span>
+                                I agree to store my Ummah Sync data on my git-pub.space account. I can delete the backup at any time.
+                              </span>
                             </label>
-                            <select
-                              aria-label="Backup schedule"
-                              className="cloud-backup-select"
-                              data-testid="backup-schedule-select"
-                              value={backupSchedule}
-                              onChange={(e) => handleUpdateBackupPreferences({ backupSchedule: e.target.value })}
-                              disabled={backupBusy}
-                            >
-                              <option value="manual">Manual</option>
-                              <option value="daily">Daily</option>
-                              <option value="weekly">Weekly</option>
-                            </select>
-                          </div>
-                          <div className="cloud-backup-actions">
+                            <div className="cloud-backup-row">
+                              <label className="cloud-backup-check cloud-backup-check--inline">
+                                <input
+                                  type="checkbox"
+                                  data-testid="backup-include-media-checkbox"
+                                  checked={backupIncludeMedia}
+                                  onChange={(e) => setBackupIncludeMedia(e.target.checked)}
+                                  disabled={backupBusy}
+                                />
+                                <span>Include photos, voice notes, and files</span>
+                              </label>
+                              <select
+                                aria-label="Backup schedule"
+                                className="cloud-backup-select"
+                                value={backupSchedule}
+                                onChange={(e) => setBackupSchedule(e.target.value)}
+                                disabled={backupBusy}
+                              >
+                                <option value="manual">Manual backup</option>
+                                <option value="daily">Daily</option>
+                                <option value="weekly">Weekly</option>
+                              </select>
+                            </div>
                             <button
                               type="button"
                               className="cloud-backup-primary"
-                              data-testid="backup-now-btn"
-                              disabled={backupBusy}
-                              onClick={handleCreateCloudBackup}
+                              data-testid="enable-backup-btn"
+                              disabled={!backupConsent || backupBusy}
+                              onClick={handleEnableCloudBackup}
                             >
-                              <CloudUpload size={15} /> {backupBusy ? 'Working…' : 'Back Up Now'}
+                              <CloudUpload size={15} /> Turn On Cloud Backup
                             </button>
-                            {backupList[0] && (
+                          </>
+                        ) : (
+                          <>
+                            <div className="cloud-backup-status-row">
+                              <span className="cloud-backup-on-badge">Backup on</span>
+                              <span className="cloud-backup-account">{user.email || 'SBF Account'}</span>
+                            </div>
+                            <p className="cloud-backup-note">
+                              Last backup: <strong>{backupSettings.lastBackupAt ? formatBackupDate(backupSettings.lastBackupAt) : 'Never'}</strong>. Backups are encrypted and tied to your git-pub.space account.
+                            </p>
+                            <div className="cloud-backup-row">
+                              <label className="cloud-backup-check cloud-backup-check--inline">
+                                <input
+                                  type="checkbox"
+                                  data-testid="backup-include-media-checkbox"
+                                  checked={backupIncludeMedia}
+                                  onChange={(e) => handleUpdateBackupPreferences({ includesMedia: e.target.checked })}
+                                  disabled={backupBusy}
+                                />
+                                <span>Include media</span>
+                              </label>
+                              <select
+                                aria-label="Backup schedule"
+                                className="cloud-backup-select"
+                                data-testid="backup-schedule-select"
+                                value={backupSchedule}
+                                onChange={(e) => handleUpdateBackupPreferences({ backupSchedule: e.target.value })}
+                                disabled={backupBusy}
+                              >
+                                <option value="manual">Manual</option>
+                                <option value="daily">Daily</option>
+                                <option value="weekly">Weekly</option>
+                              </select>
+                            </div>
+                            <div className="cloud-backup-actions">
                               <button
                                 type="button"
-                                className="cloud-backup-secondary"
-                                data-testid="restore-latest-backup-btn"
+                                className="cloud-backup-primary"
+                                data-testid="backup-now-btn"
                                 disabled={backupBusy}
-                                onClick={() => handleRestoreCloudBackup(backupList[0].id)}
+                                onClick={handleCreateCloudBackup}
                               >
-                                <CloudDownload size={15} /> Restore
+                                <CloudUpload size={15} /> {backupBusy ? 'Working…' : 'Back Up Now'}
                               </button>
+                              {backupList[0] && (
+                                <button
+                                  type="button"
+                                  className="cloud-backup-secondary"
+                                  data-testid="restore-latest-backup-btn"
+                                  disabled={backupBusy}
+                                  onClick={() => handleRestoreCloudBackup(backupList[0].id)}
+                                >
+                                  <CloudDownload size={15} /> Restore
+                                </button>
+                              )}
+                            </div>
+                            {backupList.length > 0 && (
+                              <div className="cloud-backup-list" data-testid="backup-history-list">
+                                {backupList.slice(0, 5).map((b) => (
+                                  <div key={b.id} className="cloud-backup-item">
+                                    <div>
+                                      <strong>{b.messagesCount} messages · {b.mediaCount} media</strong>
+                                      <span>{formatBackupDate(b.completedAt || b.createdAt)} · {formatBackupBytes(b.totalBytes)}</span>
+                                    </div>
+                                    <div className="cloud-backup-item-actions">
+                                      <button
+                                        type="button"
+                                        data-testid={`restore-backup-${b.id}`}
+                                        disabled={backupBusy}
+                                        onClick={() => handleRestoreCloudBackup(b.id)}
+                                      >
+                                        Restore
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="is-danger"
+                                        data-testid={`delete-backup-${b.id}`}
+                                        disabled={backupBusy}
+                                        onClick={() => handleDeleteCloudBackup(b.id)}
+                                      >
+                                        Delete
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  className="cloud-backup-delete-all"
+                                  data-testid="delete-all-backups-btn"
+                                  disabled={backupBusy}
+                                  onClick={handleDeleteAllCloudBackups}
+                                >
+                                  Delete all backups
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )}
+
+                        {backupProgress && (
+                          <div className="cloud-backup-progress" data-testid="backup-progress">
+                            <div className="cloud-backup-progress-bar">
+                              <span style={{ width: `${Math.max(0, Math.min(100, backupProgress.percent || 0))}%` }} />
+                            </div>
+                            <span>{backupProgress.message}</span>
+                          </div>
+                        )}
+                        {backupError && (
+                          <div className="cloud-backup-alert cloud-backup-alert--error" role="alert" data-testid="backup-error">
+                            {backupError}
+                            {/SBF Account|session/i.test(backupError) && (
+                              <a
+                                className="cloud-backup-reconnect"
+                                data-testid="backup-reconnect-sbf"
+                                href="/api/auth/login?mode=signin&next=%2Fapp"
+                              >
+                                Reconnect SBF Account
+                              </a>
                             )}
                           </div>
-                          {backupList.length > 0 && (
-                            <div className="cloud-backup-list" data-testid="backup-history-list">
-                              {backupList.slice(0, 5).map((b) => (
-                                <div key={b.id} className="cloud-backup-item">
-                                  <div>
-                                    <strong>{b.messagesCount} messages · {b.mediaCount} media</strong>
-                                    <span>{formatBackupDate(b.completedAt || b.createdAt)} · {formatBackupBytes(b.totalBytes)}</span>
-                                  </div>
-                                  <div className="cloud-backup-item-actions">
-                                    <button
-                                      type="button"
-                                      data-testid={`restore-backup-${b.id}`}
-                                      disabled={backupBusy}
-                                      onClick={() => handleRestoreCloudBackup(b.id)}
-                                    >
-                                      Restore
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="is-danger"
-                                      data-testid={`delete-backup-${b.id}`}
-                                      disabled={backupBusy}
-                                      onClick={() => handleDeleteCloudBackup(b.id)}
-                                    >
-                                      Delete
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                              <button
-                                type="button"
-                                className="cloud-backup-delete-all"
-                                data-testid="delete-all-backups-btn"
-                                disabled={backupBusy}
-                                onClick={handleDeleteAllCloudBackups}
-                              >
-                                Delete all backups
-                              </button>
-                            </div>
-                          )}
-                        </>
-                      )}
-
-                      {backupProgress && (
-                        <div className="cloud-backup-progress" data-testid="backup-progress">
-                          <div className="cloud-backup-progress-bar">
-                            <span style={{ width: `${Math.max(0, Math.min(100, backupProgress.percent || 0))}%` }} />
+                        )}
+                        {backupMessage && (
+                          <div className="cloud-backup-alert cloud-backup-alert--ok" role="status" data-testid="backup-message">
+                            {backupMessage}
                           </div>
-                          <span>{backupProgress.message}</span>
-                        </div>
-                      )}
-                      {backupError && (
-                        <div className="cloud-backup-alert cloud-backup-alert--error" role="alert" data-testid="backup-error">
-                          {backupError}
-                          {/SBF Account|session/i.test(backupError) && (
-                            <a
-                              className="cloud-backup-reconnect"
-                              data-testid="backup-reconnect-sbf"
-                              href="/api/auth/login?mode=signin&next=%2Fapp"
-                            >
-                              Reconnect SBF Account
-                            </a>
-                          )}
-                        </div>
-                      )}
-                      {backupMessage && (
-                        <div className="cloud-backup-alert cloud-backup-alert--ok" role="status" data-testid="backup-message">
-                          {backupMessage}
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   )}
 
-                  <div style={{ borderTop: '1px solid #e2e8f0', marginTop: 4, paddingTop: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.86rem', color: '#022c22', marginBottom: 4 }}>
-                      <LifeBuoy size={14} /> Community Safety &amp; Moderation
-                    </div>
-                    <p style={{ fontSize: '0.76rem', color: '#64748b', margin: '0 0 6px', lineHeight: 1.45 }}>
-                      Use the flag on any message to report abuse. Blocked senders are hidden from you.
-                      Reports are reviewed by SBF Consultancy (Pvt.) Ltd. moderation within 24 hours.
-                    </p>
-                    {blockedUsers.length > 0 && (
-                      <div style={{ marginBottom: 8 }} data-testid="blocked-users-list">
-                        <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                          Blocked accounts ({blockedUsers.length})
+                  {settingsTab === 'safety' && (
+                    <div className="settings-panel" role="tabpanel" data-testid="settings-panel-safety">
+                      <div className="settings-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon"><LifeBuoy size={16} /></span>
+                          <div><strong>Community Safety &amp; Moderation</strong><span>Reports are reviewed by SBF Consultancy (Pvt.) Ltd. moderation within 24 hours.</span></div>
                         </div>
-                        {blockedUsers.map((id) => (
-                          <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.74rem', marginBottom: 4 }}>
-                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', color: '#475569' }}>{id}</span>
-                            <button type="button" className="msg-mini-btn" onClick={() => handleToggleBlock(id, '')}>Unblock</button>
+                        <p className="settings-card-text">
+                          Use the flag on any message to report abuse. Blocked senders are hidden from you.
+                        </p>
+                        {blockedUsers.length > 0 ? (
+                          <div data-testid="blocked-users-list" className="settings-blocked-list">
+                            <div className="settings-blocked-title">Blocked accounts ({blockedUsers.length})</div>
+                            {blockedUsers.map((id) => (
+                              <div key={id} className="settings-blocked-row">
+                                <span>{id}</span>
+                                <button type="button" className="msg-mini-btn" onClick={() => handleToggleBlock(id, '')}>Unblock</button>
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        ) : (
+                          <div className="settings-empty-note" data-testid="blocked-users-empty">No blocked accounts.</div>
+                        )}
+                        <div className="settings-link-grid">
+                          <Link to="/legal/acceptable-use" onClick={() => setShowModal(null)} className="settings-link-card">
+                            <ShieldCheck size={15} /> Community Guidelines
+                          </Link>
+                          <Link to="/legal/terms" onClick={() => setShowModal(null)} className="settings-link-card">
+                            <FileText size={15} /> Terms of Service
+                          </Link>
+                          <Link to="/legal/privacy" onClick={() => setShowModal(null)} className="settings-link-card">
+                            <Lock size={15} /> Privacy Policy
+                          </Link>
+                          <Link to="/legal/ai-policy" onClick={() => setShowModal(null)} className="settings-link-card">
+                            <Sparkles size={15} /> AI Policy
+                          </Link>
+                        </div>
+                        <a
+                          href="mailto:saad@sbf-consultancy.net?subject=Ummah%20Sync%20Safety%20Report"
+                          className="btn-secondary settings-wide-btn"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          <LifeBuoy size={15} /> Contact the Safety Team
+                        </a>
                       </div>
-                    )}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: '0.76rem', marginBottom: 8 }}>
-                      <Link to="/legal/acceptable-use" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>Community Guidelines</Link>
-                      <Link to="/legal/terms" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>Terms</Link>
-                      <Link to="/legal/privacy" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>Privacy Policy</Link>
-                      <Link to="/legal/ai-policy" onClick={() => setShowModal(null)} style={{ color: '#075E54', fontWeight: 600 }}>AI Policy</Link>
+
+                      <div className="settings-card settings-danger-card">
+                        <div className="settings-card-head">
+                          <span className="settings-card-icon settings-card-icon--danger"><AlertTriangle size={16} /></span>
+                          <div><strong>Danger zone</strong><span>Permanent account actions</span></div>
+                        </div>
+                        <p className="settings-card-text">
+                          Deleting your account permanently removes your Ummah Sync profile and messages. This action cannot be undone.
+                        </p>
+                        <button
+                          type="button"
+                          data-testid="delete-account-btn"
+                          className="settings-danger-btn"
+                          onClick={() => { setDeleteError(''); setShowModal('deleteAccount'); }}
+                        >
+                          Delete Account &amp; Data
+                        </button>
+                      </div>
                     </div>
-                    <a
-                      href="mailto:saad@sbf-consultancy.net?subject=Ummah%20Sync%20Safety%20Report"
-                      style={{ display: 'block', fontSize: '0.76rem', color: '#075E54', fontWeight: 600, marginBottom: 10 }}
-                    >
-                      Contact the Safety Team
-                    </a>
-                    <button
-                      type="button"
-                      data-testid="delete-account-btn"
-                      onClick={() => { setDeleteError(''); setShowModal('deleteAccount'); }}
-                      style={{ width: '100%', padding: '0.65rem', background: '#fff', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      Delete Account &amp; Data
-                    </button>
-                  </div>
+                  )}
+                </div>
+
+                <div className="settings-footer">
+                  {settingsTab === 'safety' || settingsTab === 'backup' ? (
+                    <>
+                      <span className="settings-footer-note">
+                        {settingsTab === 'backup' ? 'Backups are encrypted and owner-isolated.' : 'Your safety choices apply immediately.'}
+                      </span>
+                      <button type="button" className="btn-secondary" onClick={() => setShowModal(null)}>Done</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="btn-secondary" onClick={() => setShowModal(null)}>Cancel</button>
+                      <button type="button" className="modal-btn feature-primary-btn" data-testid="save-settings-btn" onClick={handleSaveProfile}>Save Settings</button>
+                    </>
+                  )}
                 </div>
               </>
             )}
 
             {showModal === 'zakat' && (
               <>
-                <div className="modal-header">
-                  <h3>Zakat Calculator &amp; Contribution</h3>
-                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                <div className="modal-header feature-modal-header">
+                  <span className="feature-modal-icon"><Database size={19} /></span>
+                  <div style={{ flex: 1 }}>
+                    <h3>Zakat Calculator &amp; Contribution</h3>
+                    <p className="feature-modal-sub">Estimate 2.5% annual Zakat on your net wealth and coordinate verified Ummah initiatives.</p>
+                  </div>
+                  <button type="button" className="feature-close-btn" aria-label="Close Zakat calculator" onClick={() => setShowModal(null)}>
+                    <X size={20} />
+                  </button>
                 </div>
-                <div className="modal-body">
-                  <p style={{ fontSize: '0.88rem', color: '#475569' }}>Calculate 2.5% annual Zakat and coordinate verified Ummah initiatives.</p>
-                  <input type="number" className="modal-input" placeholder="Amount (USD)" />
-                  <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={() => setShowModal(null)}>Close</button>
+                <div className="modal-body zakat-body">
+                  <div className="zakat-top-row">
+                    <div className="settings-field">
+                      <label htmlFor="zakat-currency">Currency</label>
+                      <select
+                        id="zakat-currency"
+                        aria-label="Zakat currency"
+                        className="modal-input"
+                        value={zakatForm.currency}
+                        onChange={(e) => updateZakatField('currency', e.target.value)}
+                      >
+                        <option value="USD">USD — US Dollar</option>
+                        <option value="PKR">PKR — Pakistani Rupee</option>
+                        <option value="SAR">SAR — Saudi Riyal</option>
+                        <option value="AED">AED — UAE Dirham</option>
+                        <option value="GBP">GBP — British Pound</option>
+                        <option value="EUR">EUR — Euro</option>
+                      </select>
+                    </div>
+                    <div className="settings-field">
+                      <label htmlFor="zakat-nisab-standard">Nisab basis</label>
+                      <select
+                        id="zakat-nisab-standard"
+                        aria-label="Nisab basis"
+                        className="modal-input"
+                        value={zakatForm.nisabStandard}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setZakatForm((prev) => ({
+                            ...prev,
+                            nisabStandard: next,
+                            nisabThreshold: prev.nisabThreshold === '600' || prev.nisabThreshold === '7500'
+                              ? (next === 'gold' ? '7500' : '600')
+                              : prev.nisabThreshold,
+                          }));
+                          setZakatCopied(false);
+                        }}
+                      >
+                        <option value="silver">Silver — 612.36g (recommended)</option>
+                        <option value="gold">Gold — 87.48g</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="settings-card zakat-card">
+                    <div className="settings-card-head">
+                      <span className="settings-card-icon"><Database size={16} /></span>
+                      <div>
+                        <strong>Zakatable assets</strong>
+                        <span>Enter today&apos;s total value in {zakatForm.currency}</span>
+                      </div>
+                    </div>
+                    <div className="zakat-fields-grid">
+                      {[
+                        ['cash', 'Cash & bank balances', 'Savings, wallets and cash in hand'],
+                        ['gold', 'Gold value', 'Jewellery, coins and bullion'],
+                        ['silver', 'Silver value', 'Silver jewellery and bullion'],
+                        ['investments', 'Investments & shares', 'Stocks, funds, business stock'],
+                        ['receivables', 'Money owed to you', 'Loans you expect to be repaid'],
+                      ].map(([key, label, hint]) => (
+                        <div className="settings-field" key={key}>
+                          <label htmlFor={`zakat-${key}`}>{label}</label>
+                          <input
+                            id={`zakat-${key}`}
+                            aria-label={label}
+                            type="number"
+                            min="0"
+                            step="any"
+                            inputMode="decimal"
+                            className="modal-input"
+                            placeholder="0"
+                            value={zakatForm[key]}
+                            onChange={(e) => updateZakatField(key, e.target.value)}
+                          />
+                          <small>{hint}</small>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="settings-card zakat-card">
+                    <div className="settings-card-head">
+                      <span className="settings-card-icon"><AlertTriangle size={16} /></span>
+                      <div>
+                        <strong>Liabilities &amp; Nisab</strong>
+                        <span>Deduct immediate debts and set your Nisab threshold</span>
+                      </div>
+                    </div>
+                    <div className="zakat-fields-grid">
+                      <div className="settings-field">
+                        <label htmlFor="zakat-liabilities">Debts &amp; immediate dues</label>
+                        <input
+                          id="zakat-liabilities"
+                          aria-label="Debts and immediate dues"
+                          type="number"
+                          min="0"
+                          step="any"
+                          inputMode="decimal"
+                          className="modal-input"
+                          placeholder="0"
+                          value={zakatForm.liabilities}
+                          onChange={(e) => updateZakatField('liabilities', e.target.value)}
+                        />
+                        <small>Short-term debts due now</small>
+                      </div>
+                      <div className="settings-field">
+                        <label htmlFor="zakat-nisab">Nisab threshold ({zakatForm.currency})</label>
+                        <input
+                          id="zakat-nisab"
+                          aria-label="Nisab threshold"
+                          type="number"
+                          min="0"
+                          step="any"
+                          inputMode="decimal"
+                          className="modal-input"
+                          placeholder="600"
+                          value={zakatForm.nisabThreshold}
+                          onChange={(e) => updateZakatField('nisabThreshold', e.target.value)}
+                        />
+                        <small>Adjust to today&apos;s silver or gold rate</small>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={`zakat-result ${zakatResult.eligible ? 'is-due' : 'is-below'}`} data-testid="zakat-result">
+                    <div className="zakat-result-head">
+                      <span className="zakat-result-icon">
+                        {zakatResult.eligible ? <Check size={18} /> : <Info size={18} />}
+                      </span>
+                      <div>
+                        <strong>{zakatResult.eligible ? 'Zakat is due' : 'Below Nisab'}</strong>
+                        <span>
+                          {zakatResult.eligible
+                            ? '2.5% of your net zakatable wealth'
+                            : 'No Zakat is due on this calculation right now'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="zakat-due-amount" data-testid="zakat-due-amount">
+                      {formatMoney(zakatResult.eligible ? zakatResult.due : 0, zakatForm.currency)}
+                    </div>
+                    <div className="zakat-breakdown">
+                      <div><span>Total assets</span><strong>{formatMoney(zakatResult.totalAssets, zakatForm.currency)}</strong></div>
+                      <div><span>Less liabilities</span><strong>{formatMoney(zakatResult.liabilities, zakatForm.currency)}</strong></div>
+                      <div><span>Net wealth</span><strong>{formatMoney(zakatResult.netWealth, zakatForm.currency)}</strong></div>
+                      <div><span>Nisab threshold</span><strong>{formatMoney(zakatResult.nisab, zakatForm.currency)}</strong></div>
+                    </div>
+                    <p className="zakat-disclaimer">
+                      Zakat is 2.5% of net wealth held for one lunar year (Hawl). This is a helpful estimate — consult a qualified scholar for your specific situation.
+                    </p>
+                  </div>
+
+                  {zakatCopied && (
+                    <div className="settings-inline-success" role="status">
+                      <Check size={14} /> Zakat summary copied to clipboard.
+                    </div>
+                  )}
+
+                  <div className="feature-modal-actions zakat-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      data-testid="reset-zakat-btn"
+                      onClick={() => {
+                        setZakatForm({ cash: '', gold: '', silver: '', investments: '', receivables: '', liabilities: '', nisabStandard: 'silver', nisabThreshold: '600', currency: zakatForm.currency });
+                        setZakatCopied(false);
+                      }}
+                    >
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      data-testid="copy-zakat-btn"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard?.writeText?.(zakatSummaryText());
+                          setZakatCopied(true);
+                        } catch {
+                          setZakatCopied(false);
+                        }
+                      }}
+                    >
+                      <Copy size={14} /> Copy summary
+                    </button>
+                    <button
+                      type="button"
+                      className="modal-btn feature-primary-btn"
+                      onClick={() => { setShowModal('consult'); }}
+                    >
+                      Coordinate contribution
+                    </button>
+                  </div>
+                  <button type="button" className="btn-secondary" style={{ width: '100%' }} onClick={() => setShowModal(null)}>
+                    Close
+                  </button>
                 </div>
               </>
             )}
 
             {showModal === 'consult' && (
               <>
-                <div className="modal-header">
-                  <h3>Consult SBF Consultancy (Pvt.) Ltd.</h3>
-                  <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+                <div className="modal-header feature-modal-header">
+                  <span className="feature-modal-icon"><LifeBuoy size={19} /></span>
+                  <div style={{ flex: 1 }}>
+                    <h3>Consult SBF Consultancy (Pvt.) Ltd.</h3>
+                    <p className="feature-modal-sub">Enterprise white-label &amp; Shariah-compliant communication strategy.</p>
+                  </div>
+                  <button type="button" className="feature-close-btn" aria-label="Close consultation" onClick={() => setShowModal(null)}>
+                    <X size={20} />
+                  </button>
                 </div>
-                <div className="modal-body">
-                  <p style={{ fontSize: '0.88rem', color: '#475569' }}>Enterprise white-label &amp; Shariah-compliant communication strategy.</p>
-                  <textarea className="modal-input" rows={4} placeholder="Describe your inquiry..." />
-                  <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={() => setShowModal(null)}>Submit Request</button>
+                <div className="modal-body consult-body">
+                  {consultStatus === 'success' ? (
+                    <div className="consult-success" data-testid="consult-success" role="status">
+                      <span className="consult-success-icon"><Check size={28} /></span>
+                      <h4>JazakAllah Khair — Request received</h4>
+                      <p>
+                        Your inquiry has been sent to SBF Consultancy (Pvt.) Ltd. A member of our team will reply within 1 business day.
+                      </p>
+                      {consultRef && <span className="consult-ref">Reference: {consultRef}</span>}
+                      <div className="feature-modal-actions" style={{ width: '100%' }}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            setConsultStatus('idle');
+                            setConsultRef('');
+                            setConsultForm({ name: profile.name || '', email: user.email || '', organization: '', inquiryType: 'Enterprise messaging', message: '' });
+                          }}
+                        >
+                          Send another
+                        </button>
+                        <button type="button" className="modal-btn feature-primary-btn" onClick={() => setShowModal(null)}>Close</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <form className="consult-form" onSubmit={handleSubmitConsult} data-testid="consult-form" noValidate>
+                      <div className="consult-intro">
+                        <ShieldCheck size={16} />
+                        <span>Tell us about your mosque, school, organization or enterprise requirement. We reply within 1 business day.</span>
+                      </div>
+                      <div className="consult-grid">
+                        <div className="settings-field">
+                          <label htmlFor="consult-name">Full name</label>
+                          <input id="consult-name" aria-label="Full name" className="modal-input" placeholder="Your full name" value={consultForm.name} onChange={(e) => { setConsultForm((p) => ({ ...p, name: e.target.value })); setConsultError(''); }} required />
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="consult-email">Work email</label>
+                          <input id="consult-email" aria-label="Work email" type="email" className="modal-input" placeholder="name@organization.com" value={consultForm.email} onChange={(e) => { setConsultForm((p) => ({ ...p, email: e.target.value })); setConsultError(''); }} required />
+                        </div>
+                      </div>
+                      <div className="consult-grid">
+                        <div className="settings-field">
+                          <label htmlFor="consult-org">Organization <span className="optional-tag">Optional</span></label>
+                          <input id="consult-org" aria-label="Organization" className="modal-input" placeholder="Mosque, school or company" value={consultForm.organization} onChange={(e) => setConsultForm((p) => ({ ...p, organization: e.target.value }))} />
+                        </div>
+                        <div className="settings-field">
+                          <label htmlFor="consult-type">Inquiry type</label>
+                          <select id="consult-type" aria-label="Inquiry type" className="modal-input" value={consultForm.inquiryType} onChange={(e) => setConsultForm((p) => ({ ...p, inquiryType: e.target.value }))}>
+                            <option>Enterprise messaging</option>
+                            <option>White-label deployment</option>
+                            <option>Shariah-compliant communication strategy</option>
+                            <option>Community / Masjid setup</option>
+                            <option>Partnership</option>
+                            <option>General inquiry</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div className="settings-field">
+                        <label htmlFor="consult-message">Your inquiry</label>
+                        <textarea id="consult-message" aria-label="Your inquiry" className="modal-input" rows={4} placeholder="Describe your inquiry..." value={consultForm.message} onChange={(e) => { setConsultForm((p) => ({ ...p, message: e.target.value })); setConsultError(''); }} required />
+                      </div>
+                      {consultError && (
+                        <div className="newchat-error" role="alert" data-testid="consult-error">
+                          {consultError}{' '}
+                          <a href="mailto:saad@sbf-consultancy.net?subject=Ummah%20Sync%20Consultation" style={{ textDecoration: 'underline' }}>Email us directly</a>
+                        </div>
+                      )}
+                      <div className="feature-modal-actions">
+                        <button type="button" className="btn-secondary" onClick={() => setShowModal(null)} disabled={consultStatus === 'sending'}>Cancel</button>
+                        <button type="submit" className="modal-btn feature-primary-btn" data-testid="consult-submit-btn" disabled={consultStatus === 'sending'}>
+                          {consultStatus === 'sending' ? 'Sending…' : 'Submit Request'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               </>
             )}

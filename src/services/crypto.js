@@ -1,7 +1,7 @@
 /**
  * Real Client-Side End-to-End Encryption Service (Web Crypto + Rust WASM hook)
  * Uses AES-256-GCM authenticated encryption + ECDH P-256 / SHA-256 key derivation
- * and deterministic 60-digit Safety Number fingerprints (Signal/WhatsApp-style).
+ * and deterministic 60-digit Safety Number fingerprints (modern messenger-style).
  */
 
 let rustWasmModule = null;
@@ -103,7 +103,7 @@ export async function decryptMessage(roomId, { ciphertext, iv }) {
 
 /**
  * Generates a deterministic 60-digit Safety Number (12 groups of 5 digits),
- * identical in UX to WhatsApp/Signal security code verification.
+ * identical in UX to modern messenger security code verification.
  */
 export async function generateSafetyNumber(myId, peerId) {
   const ordered = [String(myId || ''), String(peerId || '')].sort().join('::');

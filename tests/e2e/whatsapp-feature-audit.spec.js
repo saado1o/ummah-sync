@@ -31,7 +31,7 @@ test.describe('WhatsApp Parity Feature Audit', () => {
     // Create group chat
     await page.locator('[data-testid="new-chat-btn"]:visible').first().click();
     await expect(page.getByRole('heading', { name: 'New Conversation' })).toBeVisible();
-    await page.getByLabel('Conversation type').selectOption('group');
+    await page.getByTestId('new-chat-type-group').click();
     await page.getByLabel('Conversation name').fill('Student Halaqah');
     await page.getByRole('button', { name: 'Create & Open' }).click();
     await expect(page.getByTestId('active-chat-title')).toContainText('Student Halaqah');
@@ -59,7 +59,7 @@ test.describe('WhatsApp Parity Feature Audit', () => {
 
     // Secret chat creation enables disappearing messages automatically
     await page.locator('[data-testid="new-chat-btn"]:visible').first().click();
-    await page.getByLabel('Conversation type').selectOption('secret');
+    await page.getByTestId('new-chat-type-secret').click();
     await page.getByLabel('Conversation name').fill('Secret Contact');
     await page.getByRole('button', { name: 'Create & Open' }).click();
     await expect(page.getByTestId('active-chat-title')).toContainText('Secret Contact');
@@ -72,7 +72,7 @@ test.describe('WhatsApp Parity Feature Audit', () => {
       ['direct', 'friend@example.com'],
     ]) {
       await page.locator('[data-testid="new-chat-btn"]:visible').first().click();
-      await page.getByLabel('Conversation type').selectOption(type);
+      await page.getByTestId(`new-chat-type-${type}`).click();
       await page.getByLabel('Conversation name').fill(name);
       await page.getByRole('button', { name: 'Create & Open' }).click();
       await expect(page.getByTestId('active-chat-title')).toBeVisible();
@@ -175,6 +175,7 @@ test.describe('WhatsApp Parity Feature Audit', () => {
     await page.locator('button[title="Settings"]:visible').first().click();
     await expect(page.getByRole('heading', { name: /Profile, Privacy & 2FA Settings/i })).toBeVisible();
     await page.getByPlaceholder('Display Name').fill('Audit Tester');
+    await page.getByTestId('settings-tab-privacy').click();
     await page.getByLabel('Last Seen Privacy').selectOption('contacts');
     await page.getByRole('button', { name: /Save Settings/i }).click();
     await expect(page.getByRole('heading', { name: /Profile, Privacy & 2FA Settings/i })).toHaveCount(0);
@@ -187,6 +188,7 @@ test.describe('WhatsApp Parity Feature Audit', () => {
 
     // Reopen settings and check permissions wizard launcher
     await page.locator('button[title="Settings"]:visible').first().click();
+    await page.getByTestId('settings-tab-security').click();
     await page.getByTestId('open-permissions-from-settings').click();
     await expect(page.getByRole('heading', { name: /App Permissions Setup/i })).toBeVisible();
     await page.getByRole('button', { name: /Close permissions setup/i }).click();
