@@ -172,8 +172,12 @@ export class PakLlmError extends Error {
   }
 }
 
-const DEFAULT_ORIGIN = 'https://ummah-sync.space';
-const DEFAULT_BASE_URL = 'https://api.pak-llm.com/v1';
+// Pak-LLM's production API is served at https://pak-llm.com/api/v1 and rejects
+// browser-origin headers other than its own domain. Server-to-server requests
+// therefore use the pak-llm.com origin (https://api.pak-llm.com currently has
+// an invalid TLS certificate and is unusable).
+const DEFAULT_ORIGIN = 'https://pak-llm.com';
+const DEFAULT_BASE_URL = 'https://pak-llm.com/api/v1';
 const DEFAULT_TIMEOUT_MS = 25_000;
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_BASE_RETRY_DELAY_MS = 350;
@@ -196,7 +200,7 @@ export class PakLlmClient {
     if (/^https:\/\/api\.pak-llm\.com$/i.test(baseUrl)) baseUrl = `${baseUrl}/v1`;
     this.baseUrl = baseUrl;
     this.apiKey = config.apiKey ?? process.env.PAK_LLM_API_KEY ?? '';
-    this.origin = config.origin ?? DEFAULT_ORIGIN;
+    this.origin = config.origin ?? process.env.PAK_LLM_ORIGIN ?? DEFAULT_ORIGIN;
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.maxRetries = config.maxRetries ?? DEFAULT_MAX_RETRIES;
     this.baseRetryDelayMs = config.baseRetryDelayMs ?? DEFAULT_BASE_RETRY_DELAY_MS;
@@ -234,17 +238,23 @@ export class PakLlmClient {
     } = {}
   ): Promise<Response> {
     const method = options.method ?? 'POST';
+    let base = this.baseUrl;
     let normalizedPath = path.startsWith('/') ? path : `/${path}`;
-    if (this.baseUrl.endsWith('/v1')) {
+    if (base.endsWith('/api/v1')) {
+      if (normalizedPath.startsWith('/api/v1/')) {
+        normalizedPath = normalizedPath.slice('/api/v1'.length);
+      } else if (normalizedPath.startsWith('/api/')) {
+        // Search / RAG live at origin/api/* rather than under /api/v1.
+        base = base.slice(0, -'/api/v1'.length);
+      }
+    } else if (base.endsWith('/v1')) {
       if (normalizedPath.startsWith('/api/v1/')) {
         normalizedPath = normalizedPath.slice('/api/v1'.length);
       } else if (normalizedPath.startsWith('/api/')) {
         normalizedPath = normalizedPath.slice('/api'.length);
       }
-    } else if (this.baseUrl.endsWith('/api/v1') && normalizedPath.startsWith('/api/v1/')) {
-      normalizedPath = normalizedPath.slice('/api/v1'.length);
     }
-    const url = `${this.baseUrl}${normalizedPath}`;
+    const url = `${base}${normalizedPath}`;
     const timeoutMs = options.timeoutMs ?? this.timeoutMs;
     let lastError: unknown;
 

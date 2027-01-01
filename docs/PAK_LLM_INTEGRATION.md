@@ -35,7 +35,7 @@ x-pakllm-signature-256: sha256=<hex>
 x-pakllm-timestamp: <timestamp>
 ```
 
-Verification computes `HMAC-SHA256(PAK_LLM_WEBHOOK_SECRET, timestamp + rawBody)` when the timestamp header is present (and raw body otherwise), compares in constant time, and returns `401` for missing/invalid signatures. Supported events include `voice.synthesized`, `voice.transcribed`, `voice.turn_completed`, `voice.call_ended`, plus chat/search/RAG/workflow completion events. Duplicate event ids are handled idempotently.
+Verification accepts Pak-LLM's canonical raw-body signature (`HMAC-SHA256(PAK_LLM_WEBHOOK_SECRET, rawBody)`) as well as the legacy timestamp-prefixed format, compares in constant time, and returns `401` for missing/invalid signatures. Supported events include `voice.synthesized`, `voice.transcribed`, `voice.turn_completed`, `voice.call_ended`, plus chat/search/RAG/workflow completion events. Duplicate event ids are handled idempotently.
 
 ## Verification
 

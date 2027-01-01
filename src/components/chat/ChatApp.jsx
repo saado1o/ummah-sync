@@ -6,6 +6,7 @@ import {
   Circle, Plus, CheckCheck, Volume2, Lock, KeyRound, EyeOff,
   Pin, Star, BarChart3, Reply, Edit3, Trash2, MonitorUp, Radio, Users, Sun, Moon,
   Flag, UserX, UserCheck, LifeBuoy, Forward, Copy, Archive, BellOff, Info,
+  CloudUpload, CloudDownload,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
@@ -54,6 +55,16 @@ import {
   trackTelemetryEvent,
 } from '../../services/telemetry';
 import { isAllowlistedAdmin } from '../../services/adminService';
+import {
+  isSbfBackupUser,
+  getCloudBackupSettings,
+  updateCloudBackupSettings,
+  listCloudBackups,
+  createCloudBackup,
+  restoreCloudBackup,
+  deleteCloudBackup,
+  deleteAllCloudBackups,
+} from '../../services/backup';
 
 const BLOCKED_UPLOAD_EXTS = new Set(['html', 'htm', 'svg', 'js', 'mjs', 'cjs', 'exe', 'bat', 'cmd', 'ps1', 'sh', 'php']);
 
@@ -95,6 +106,20 @@ const DEFAULT_CHATS = [
   { id: 'Channel: Masjid Announcements', name: 'Channel: Masjid Announcements', type: 'channel', pinned: false, unread: 1 },
   { id: 'Community: Ummah Study Hub', name: 'Community: Ummah Study Hub', type: 'community', pinned: false, unread: 0 },
 ];
+
+const formatBackupBytes = (bytes = 0) => {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const formatBackupDate = (value) => {
+  if (!value) return 'Never';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'Unknown';
+  return d.toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
 
 export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const rawIdentifier = user.email || user.phoneNumber || user.uid;
@@ -191,6 +216,17 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const [callSeconds, setCallSeconds] = useState(0);
 
   const [showModal, setShowModal] = useState(null); // 'profile' | 'newChat' | 'safety' | 'poll' | 'zakat' | 'consult' | 'report' | 'deleteAccount'
+  const [backupSettings, setBackupSettings] = useState(null);
+  const [backupList, setBackupList] = useState([]);
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupConsent, setBackupConsent] = useState(false);
+  const [backupIncludeMedia, setBackupIncludeMedia] = useState(true);
+  const [backupSchedule, setBackupSchedule] = useState('manual');
+  const [backupProgress, setBackupProgress] = useState(null);
+  const [backupMessage, setBackupMessage] = useState('');
+  const [backupError, setBackupError] = useState('');
+  const isSbfBackupEligible = !isDemo && isSbfBackupUser(user);
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [reportedMsgIds, setReportedMsgIds] = useState({});
   const [reportTarget, setReportTarget] = useState(null);
@@ -838,6 +874,197 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setNewChatName('');
     setShowModal(null);
     setMobileChatOpen(true);
+  };
+
+  // Load git-pub.space cloud backup settings whenever Settings opens for an SBF session.
+  useEffect(() => {
+    if (showModal !== 'profile' || !isSbfBackupEligible) return undefined;
+    let active = true;
+    setBackupLoading(true);
+    setBackupError('');
+    setBackupMessage('');
+    Promise.all([getCloudBackupSettings(), listCloudBackups()])
+      .then(([settings, data]) => {
+        if (!active) return;
+        setBackupSettings(settings);
+        setBackupList(data.backups || []);
+        setBackupIncludeMedia(settings?.includesMedia !== false);
+        setBackupSchedule(settings?.backupSchedule || 'manual');
+      })
+      .catch((err) => {
+        if (active) setBackupError(err?.message || 'Could not load cloud backup settings.');
+      })
+      .finally(() => {
+        if (active) setBackupLoading(false);
+      });
+    return () => { active = false; };
+  }, [showModal, isSbfBackupEligible]);
+
+  const refreshBackupData = async () => {
+    const [settings, data] = await Promise.all([getCloudBackupSettings(), listCloudBackups()]);
+    setBackupSettings(settings);
+    setBackupList(data.backups || []);
+    if (settings) {
+      setBackupIncludeMedia(settings.includesMedia !== false);
+      setBackupSchedule(settings.backupSchedule || 'manual');
+    }
+  };
+
+  const handleEnableCloudBackup = async () => {
+    if (!backupConsent) {
+      setBackupError('Please tick the consent box before turning on cloud backup.');
+      return;
+    }
+    setBackupBusy(true);
+    setBackupError('');
+    setBackupMessage('');
+    try {
+      const settings = await updateCloudBackupSettings({
+        enabled: true,
+        includesMedia: backupIncludeMedia,
+        backupSchedule: backupSchedule,
+        consent: true,
+      });
+      setBackupSettings(settings);
+      setBackupMessage('Cloud backup is on. You can now back up your chats and media to your @git-pub.space account.');
+      await refreshBackupData();
+    } catch (err) {
+      setBackupError(err?.message || 'Could not enable cloud backup.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleUpdateBackupPreferences = async (updates) => {
+    const nextIncludesMedia = updates.includesMedia !== undefined ? updates.includesMedia : backupIncludeMedia;
+    const nextSchedule = updates.backupSchedule !== undefined ? updates.backupSchedule : backupSchedule;
+    if (updates.includesMedia !== undefined) setBackupIncludeMedia(nextIncludesMedia);
+    if (updates.backupSchedule !== undefined) setBackupSchedule(nextSchedule);
+    if (!backupSettings?.enabled) return;
+    try {
+      const settings = await updateCloudBackupSettings({
+        enabled: true,
+        includesMedia: nextIncludesMedia,
+        backupSchedule: nextSchedule,
+        consent: false,
+      });
+      setBackupSettings(settings);
+    } catch (err) {
+      setBackupError(err?.message || 'Could not save backup preferences.');
+    }
+  };
+
+  const handleCreateCloudBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setBackupError('');
+    setBackupMessage('');
+    setBackupProgress({ percent: 0, message: 'Starting encrypted backup…' });
+    try {
+      const created = await createCloudBackup({
+        user,
+        profile,
+        chats,
+        messagesByRoom,
+        starredIds,
+        callHistory,
+        blockedUsers,
+        myStatuses,
+        includeMedia: backupIncludeMedia,
+        onProgress: (p) => setBackupProgress({ percent: p.percent || 0, message: p.message || '' }),
+      });
+      await refreshBackupData();
+      const skipped = created.skippedMediaCount ? ` (${created.skippedMediaCount} media item(s) could not be read)` : '';
+      setBackupMessage(
+        `Backup complete: ${created.messagesCount} message(s), ${created.mediaCount} media item(s), ${formatBackupBytes(created.totalBytes)} stored in your git-pub.space account${skipped}.`
+      );
+    } catch (err) {
+      setBackupError(err?.message || 'Backup failed. Please try again.');
+    } finally {
+      setBackupBusy(false);
+      setBackupProgress(null);
+    }
+  };
+
+  const handleRestoreCloudBackup = async (backupId) => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setBackupError('');
+    setBackupMessage('');
+    setBackupProgress({ percent: 0, message: 'Starting restore…' });
+    try {
+      const restored = await restoreCloudBackup(backupId, (p) =>
+        setBackupProgress({ percent: p.percent || 0, message: p.message || '' })
+      );
+      const snap = restored.snapshot || {};
+      if (snap.profile && typeof snap.profile === 'object') {
+        setProfile((prev) => {
+          const merged = { ...prev, ...snap.profile };
+          document.documentElement.setAttribute('data-theme', merged.theme || 'light');
+          return merged;
+        });
+      }
+      if (Array.isArray(snap.chats) && snap.chats.length > 0) {
+        setChats(snap.chats);
+      }
+      if (snap.messagesByRoom && typeof snap.messagesByRoom === 'object') {
+        setMessagesByRoom(snap.messagesByRoom);
+      }
+      if (snap.starredIds && typeof snap.starredIds === 'object') setStarredIds(snap.starredIds);
+      if (Array.isArray(snap.callHistory)) setCallHistory(snap.callHistory);
+      if (Array.isArray(snap.blockedUsers)) setBlockedUsers(snap.blockedUsers);
+      if (Array.isArray(snap.myStatuses)) setMyStatuses(snap.myStatuses);
+      const messageCount = Object.values(snap.messagesByRoom || {}).reduce(
+        (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+        0
+      );
+      setBackupMessage(
+        `Restored ${messageCount} message(s) and ${restored.restoredMediaCount}/${restored.totalMediaCount} media item(s) from your git-pub.space backup.`
+      );
+      // Write the restored profile back to Firestore for Firebase-backed sessions (best-effort).
+      if (!isDemo && auth.currentUser) {
+        setDoc(doc(db, 'users', user.uid), { profile: snap.profile || profile, updatedAt: serverTimestamp() }, { merge: true }).catch(() => {});
+      }
+    } catch (err) {
+      setBackupError(err?.message || 'Restore failed. Please try again.');
+    } finally {
+      setBackupBusy(false);
+      setBackupProgress(null);
+    }
+  };
+
+  const handleDeleteCloudBackup = async (backupId) => {
+    if (backupBusy) return;
+    if (typeof window !== 'undefined' && !window.confirm('Delete this backup permanently from your git-pub.space account?')) return;
+    setBackupBusy(true);
+    setBackupError('');
+    setBackupMessage('');
+    try {
+      await deleteCloudBackup(backupId);
+      await refreshBackupData();
+      setBackupMessage('Backup deleted from your git-pub.space account.');
+    } catch (err) {
+      setBackupError(err?.message || 'Could not delete backup.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleDeleteAllCloudBackups = async () => {
+    if (backupBusy) return;
+    if (typeof window !== 'undefined' && !window.confirm('Delete ALL backups permanently from your git-pub.space account?')) return;
+    setBackupBusy(true);
+    setBackupError('');
+    setBackupMessage('');
+    try {
+      await deleteAllCloudBackups();
+      await refreshBackupData();
+      setBackupMessage('All cloud backups deleted from your git-pub.space account.');
+    } catch (err) {
+      setBackupError(err?.message || 'Could not delete backups.');
+    } finally {
+      setBackupBusy(false);
+    }
   };
 
   const handleSaveProfile = async () => {
@@ -2268,6 +2495,191 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                     Manage App Permissions (Mic, Camera, Alerts)
                   </button>
                   <button type="button" className="modal-btn" style={{ width: '100%' }} onClick={handleSaveProfile}>Save Settings</button>
+
+                  {!isDemo && (
+                    <div className="cloud-backup-card" data-testid="cloud-backup-section">
+                      <div className="cloud-backup-head">
+                        <span className="cloud-backup-icon"><CloudUpload size={17} /></span>
+                        <div>
+                          <strong>Cloud Backup</strong>
+                          <span>Encrypted to your @git-pub.space account</span>
+                        </div>
+                      </div>
+
+                      {!isSbfBackupEligible ? (
+                        <p className="cloud-backup-note">
+                          Sign in with your SBF Account to back up and restore your profile, chat history, and media on git-pub.space.
+                        </p>
+                      ) : backupLoading && !backupSettings ? (
+                        <p className="cloud-backup-note">Loading backup settings…</p>
+                      ) : !backupSettings?.enabled ? (
+                        <>
+                          <p className="cloud-backup-note">
+                            Keep your profile, chat history, and media safely backed up on git-pub.space. Your backup is encrypted and only visible to your SBF Account.
+                          </p>
+                          <label className="cloud-backup-check">
+                            <input
+                              type="checkbox"
+                              data-testid="backup-consent-checkbox"
+                              checked={backupConsent}
+                              onChange={(e) => setBackupConsent(e.target.checked)}
+                              disabled={backupBusy}
+                            />
+                            <span>
+                              I agree to store my Ummah Sync data on my git-pub.space account. I can delete the backup at any time.
+                            </span>
+                          </label>
+                          <div className="cloud-backup-row">
+                            <label className="cloud-backup-check cloud-backup-check--inline">
+                              <input
+                                type="checkbox"
+                                data-testid="backup-include-media-checkbox"
+                                checked={backupIncludeMedia}
+                                onChange={(e) => setBackupIncludeMedia(e.target.checked)}
+                                disabled={backupBusy}
+                              />
+                              <span>Include photos, voice notes, and files</span>
+                            </label>
+                            <select
+                              aria-label="Backup schedule"
+                              className="cloud-backup-select"
+                              value={backupSchedule}
+                              onChange={(e) => setBackupSchedule(e.target.value)}
+                              disabled={backupBusy}
+                            >
+                              <option value="manual">Manual backup</option>
+                              <option value="daily">Daily</option>
+                              <option value="weekly">Weekly</option>
+                            </select>
+                          </div>
+                          <button
+                            type="button"
+                            className="cloud-backup-primary"
+                            data-testid="enable-backup-btn"
+                            disabled={!backupConsent || backupBusy}
+                            onClick={handleEnableCloudBackup}
+                          >
+                            <CloudUpload size={15} /> Turn On Cloud Backup
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="cloud-backup-status-row">
+                            <span className="cloud-backup-on-badge">Backup on</span>
+                            <span className="cloud-backup-account">{user.email || 'SBF Account'}</span>
+                          </div>
+                          <p className="cloud-backup-note">
+                            Last backup: <strong>{backupSettings.lastBackupAt ? formatBackupDate(backupSettings.lastBackupAt) : 'Never'}</strong>. Backups are encrypted and tied to your git-pub.space account.
+                          </p>
+                          <div className="cloud-backup-row">
+                            <label className="cloud-backup-check cloud-backup-check--inline">
+                              <input
+                                type="checkbox"
+                                data-testid="backup-include-media-checkbox"
+                                checked={backupIncludeMedia}
+                                onChange={(e) => handleUpdateBackupPreferences({ includesMedia: e.target.checked })}
+                                disabled={backupBusy}
+                              />
+                              <span>Include media</span>
+                            </label>
+                            <select
+                              aria-label="Backup schedule"
+                              className="cloud-backup-select"
+                              data-testid="backup-schedule-select"
+                              value={backupSchedule}
+                              onChange={(e) => handleUpdateBackupPreferences({ backupSchedule: e.target.value })}
+                              disabled={backupBusy}
+                            >
+                              <option value="manual">Manual</option>
+                              <option value="daily">Daily</option>
+                              <option value="weekly">Weekly</option>
+                            </select>
+                          </div>
+                          <div className="cloud-backup-actions">
+                            <button
+                              type="button"
+                              className="cloud-backup-primary"
+                              data-testid="backup-now-btn"
+                              disabled={backupBusy}
+                              onClick={handleCreateCloudBackup}
+                            >
+                              <CloudUpload size={15} /> {backupBusy ? 'Working…' : 'Back Up Now'}
+                            </button>
+                            {backupList[0] && (
+                              <button
+                                type="button"
+                                className="cloud-backup-secondary"
+                                data-testid="restore-latest-backup-btn"
+                                disabled={backupBusy}
+                                onClick={() => handleRestoreCloudBackup(backupList[0].id)}
+                              >
+                                <CloudDownload size={15} /> Restore
+                              </button>
+                            )}
+                          </div>
+                          {backupList.length > 0 && (
+                            <div className="cloud-backup-list" data-testid="backup-history-list">
+                              {backupList.slice(0, 5).map((b) => (
+                                <div key={b.id} className="cloud-backup-item">
+                                  <div>
+                                    <strong>{b.messagesCount} messages · {b.mediaCount} media</strong>
+                                    <span>{formatBackupDate(b.completedAt || b.createdAt)} · {formatBackupBytes(b.totalBytes)}</span>
+                                  </div>
+                                  <div className="cloud-backup-item-actions">
+                                    <button
+                                      type="button"
+                                      data-testid={`restore-backup-${b.id}`}
+                                      disabled={backupBusy}
+                                      onClick={() => handleRestoreCloudBackup(b.id)}
+                                    >
+                                      Restore
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="is-danger"
+                                      data-testid={`delete-backup-${b.id}`}
+                                      disabled={backupBusy}
+                                      onClick={() => handleDeleteCloudBackup(b.id)}
+                                    >
+                                      Delete
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                              <button
+                                type="button"
+                                className="cloud-backup-delete-all"
+                                data-testid="delete-all-backups-btn"
+                                disabled={backupBusy}
+                                onClick={handleDeleteAllCloudBackups}
+                              >
+                                Delete all backups
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {backupProgress && (
+                        <div className="cloud-backup-progress" data-testid="backup-progress">
+                          <div className="cloud-backup-progress-bar">
+                            <span style={{ width: `${Math.max(0, Math.min(100, backupProgress.percent || 0))}%` }} />
+                          </div>
+                          <span>{backupProgress.message}</span>
+                        </div>
+                      )}
+                      {backupError && (
+                        <div className="cloud-backup-alert cloud-backup-alert--error" role="alert" data-testid="backup-error">
+                          {backupError}
+                        </div>
+                      )}
+                      {backupMessage && (
+                        <div className="cloud-backup-alert cloud-backup-alert--ok" role="status" data-testid="backup-message">
+                          {backupMessage}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div style={{ borderTop: '1px solid #e2e8f0', marginTop: 4, paddingTop: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.86rem', color: '#022c22', marginBottom: 4 }}>

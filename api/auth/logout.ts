@@ -3,6 +3,7 @@ import {
   getSbfOidcConfig,
   readSessionFromRequest,
   logoutSbfSession,
+  revokeSbfToken,
   serializeCookie,
   isSecureRequest,
   TX_COOKIE_NAME,
@@ -25,6 +26,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   if (session?.accessToken) {
     await logoutSbfSession(config, session.accessToken);
+  }
+  if (session?.refreshToken) {
+    await revokeSbfToken(config, session.refreshToken);
   }
 
   res.setHeader('Set-Cookie', [

@@ -8,7 +8,7 @@ import {
   clearWebhookIdempotencyCache,
 } from '../../src/lib/pakllm/webhook.ts';
 
-test('PakLlmClient sends Bearer auth, JSON content-type, and Origin: https://ummah-sync.space', async () => {
+test('PakLlmClient sends Bearer auth, JSON content-type, and Origin: https://pak-llm.com', async () => {
   const calls = [];
   const mockFetch = async (url, init) => {
     calls.push({ url, init });
@@ -26,16 +26,16 @@ test('PakLlmClient sends Bearer auth, JSON content-type, and Origin: https://umm
   };
 
   const client = createPakLlmClient({
-    baseUrl: 'https://api.pak-llm.com/v1',
+    baseUrl: 'https://pak-llm.com',
     apiKey: 'pak_live_test_key_123',
     fetchImpl: mockFetch,
   });
 
   const models = await client.listModels();
   assert.equal(models.data.length, 3);
-  assert.equal(calls[0].url, 'https://api.pak-llm.com/v1/models');
+  assert.equal(calls[0].url, 'https://pak-llm.com/api/v1/models');
   assert.equal(calls[0].init.headers.Authorization, 'Bearer pak_live_test_key_123');
-  assert.equal(calls[0].init.headers.Origin, 'https://ummah-sync.space');
+  assert.equal(calls[0].init.headers.Origin, 'https://pak-llm.com');
 });
 
 test('PakLlmClient retries with exponential backoff on 429 and 503', async () => {
@@ -86,17 +86,17 @@ test('PakLlmClient wraps Voice, Video, Super Search, RAG, and Enterprise Agents 
   await client.interviewSession({ candidateName: 'Ali', roleTitle: 'Rust Engineer' });
 
   assert.deepEqual(seenPaths, [
-    '/v1/voice/transcribe',
-    '/v1/voice/synthesize',
-    '/v1/voice/turn',
-    '/v1/video-chat',
-    '/v1/search/query',
-    '/v1/search/suggest?q=ummah',
-    '/v1/search/paa',
-    '/v1/rag/query',
-    '/v1/call-center/turn',
-    '/v1/kyc/session',
-    '/v1/interview/session',
+    '/api/v1/voice/transcribe',
+    '/api/v1/voice/synthesize',
+    '/api/v1/voice/turn',
+    '/api/v1/video-chat',
+    '/api/search/query',
+    '/api/search/suggest?q=ummah',
+    '/api/search/paa',
+    '/api/rag/query',
+    '/api/v1/call-center/turn',
+    '/api/v1/kyc/session',
+    '/api/v1/interview/session',
   ]);
 });
 
@@ -136,7 +136,7 @@ test('HMAC-SHA256 webhook verification accepts valid signatures, rejects tampere
 });
 
 
-test('PakLlmClient defaults to https://api.pak-llm.com/v1 and still supports legacy https://pak-llm.com base URLs', async () => {
+test('PakLlmClient defaults to https://pak-llm.com and still supports versioned base URLs', async () => {
   const urls = [];
   const mockFetch = async (url) => {
     urls.push(String(url));
@@ -148,8 +148,8 @@ test('PakLlmClient defaults to https://api.pak-llm.com/v1 and still supports leg
     const modern = createPakLlmClient({ apiKey: 'pak_live_modern', fetchImpl: mockFetch });
     await modern.listModels();
     await modern.listVoiceModels();
-    assert.equal(urls[0], 'https://api.pak-llm.com/v1/models');
-    assert.equal(urls[1], 'https://api.pak-llm.com/v1/voice/models');
+    assert.equal(urls[0], 'https://pak-llm.com/api/v1/models');
+    assert.equal(urls[1], 'https://pak-llm.com/api/v1/voice/models');
 
     const bareHost = createPakLlmClient({
       baseUrl: 'https://api.pak-llm.com',

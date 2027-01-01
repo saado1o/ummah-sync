@@ -31,10 +31,10 @@ const ALLOWED_VERTICALS = new Set(['all', 'ai', 'news', 'academic', 'pakistan'])
 const ALLOWED_VOICE_ACTIONS = new Set(['transcribe', 'synthesize', 'turn', 'models']);
 const ALLOWED_SUGGEST_ACTIONS = new Set(['formal', 'urdu', 'islamic_greeting', 'summarize', 'proofread']);
 
-// pak-llm.com legacy base URLs used /api/v1/*; the v3 API host uses
-// https://api.pak-llm.com/v1/*. Normalize both without duplicating /v1.
+// Pak-LLM's production API lives at https://pak-llm.com/api/v1/*.
+// Normalize base URLs with or without the /api/v1 suffix without duplicating it.
 function pakLlmUrl(pathname) {
-  let base = (process.env.PAK_LLM_BASE_URL || 'https://api.pak-llm.com/v1').trim().replace(/\/+$/, '');
+  let base = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com').trim().replace(/\/+$/, '');
   if (/^https:\/\/api\.pak-llm\.com$/i.test(base)) base = `${base}/v1`;
   let p = pathname.startsWith('/') ? pathname : `/${pathname}`;
   if (base.endsWith('/v1')) {
@@ -136,6 +136,9 @@ const SUPPORTED_WEBHOOK_EVENTS = new Set([
   'voice.transcribed',
   'voice.turn_completed',
   'voice.call_ended',
+  'video_ai.turn_completed',
+  'video_ai.session_started',
+  'video_ai.session_ended',
   'search.completed',
   'rag.enriched',
   'workflow.completed',
@@ -159,11 +162,16 @@ function verifyWebhookSignature(rawBody, sigHeader, secret, timestampHeader) {
   const providedHex = String(sigHeader).trim().replace(/^sha256=/i, '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(providedHex)) return false;
   const ts = Array.isArray(timestampHeader) ? timestampHeader[0] : timestampHeader;
-  const payload = ts ? `${String(ts).trim()}${rawBody}` : rawBody;
-  const expectedHex = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const bodyText = String(rawBody);
+  const candidates = [bodyText];
+  if (ts && String(ts).trim()) candidates.push(`${String(ts).trim()}${bodyText}`);
   const a = Buffer.from(providedHex, 'hex');
-  const b = Buffer.from(expectedHex, 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  for (const payload of candidates) {
+    const expectedHex = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+    const b = Buffer.from(expectedHex, 'hex');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  return false;
 }
 
 app.post('/api/webhooks/pak-llm', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
@@ -171,6 +179,44 @@ app.post('/api/webhooks/pak-llm', express.raw({ type: '*/*', limit: '1mb' }), (r
   const signature = req.headers['x-pakllm-signature-256'];
   const timestamp = req.headers['x-pakllm-timestamp'];
   const secret = process.env.PAK_LLM_WEBHOOK_SECRET;
+
+  if (!verifyWebhookSignature(rawBody, signature, secret, timestamp)) {
+    return res.status(401).json({ error: 'Invalid or missing x-pakllm-signature-256 signature' });
+  }
+
+  let event;
+  try {
+    event = JSON.parse(rawBody);
+  } catch {
+    return res.status(400).json({ error: 'Malformed JSON payload' });
+  }
+  if (!event || typeof event !== 'object' || Array.isArray(event)) {
+    return res.status(400).json({ error: 'Webhook payload must be a JSON object' });
+  }
+
+  const eventType = String(event.type || event.event || 'unknown').slice(0, 100);
+  const rawId = typeof event.id === 'string' || typeof event.id === 'number' ? String(event.id).slice(0, 128) : '';
+  const eventId = rawId || crypto.createHash('sha256').update(`${eventType}:${rawBody}`).digest('hex').slice(0, 24);
+  const duplicate = processedWebhooks.has(eventId);
+  if (!duplicate) {
+    pruneWebhookCache();
+    processedWebhooks.set(eventId, { eventType, receivedAt: Date.now() });
+  }
+
+  return res.status(200).json({
+    received: true,
+    eventId,
+    eventType,
+    duplicate,
+    handled: SUPPORTED_WEBHOOK_EVENTS.has(eventType),
+  });
+});
+
+app.post('/api/webhooks/zara', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+  const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '');
+  const signature = req.headers['x-pakllm-signature-256'];
+  const timestamp = req.headers['x-pakllm-timestamp'];
+  const secret = process.env.PAK_LLM_ZARA_WEBHOOK_SECRET || process.env.ZARA_WEBHOOK_SECRET;
 
   if (!verifyWebhookSignature(rawBody, signature, secret, timestamp)) {
     return res.status(401).json({ error: 'Invalid or missing x-pakllm-signature-256 signature' });
@@ -294,7 +340,7 @@ app.get('/api/ai/models', async (req, res) => {
   const t = upstreamSignal(15000);
   try {
     const r = await fetch(pakLlmUrl('/api/v1/models'), {
-      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://pak-llm.com' },
       signal: t.signal,
     });
     if (!r.ok) return upstreamError(res, 'Pak-LLM models', 502);
@@ -375,7 +421,7 @@ app.post('/api/ai/search', aiLimiter, async (req, res) => {
     const payload = mode === 'paa' ? { question: questionText || query } : { query, vertical, region, model, privateMode: Boolean(privateMode) };
     const r = await fetch(pakLlmUrl(endpoint), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://pak-llm.com' },
       body: JSON.stringify(payload),
       signal: t.signal,
     });
@@ -399,7 +445,7 @@ app.get('/api/ai/search', async (req, res) => {
   const t = upstreamSignal(15000);
   try {
     const r = await fetch(pakLlmUrl(`/api/search/suggest?q=${encodeURIComponent(q)}`), {
-      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Origin: 'https://ummah-sync.space' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Origin: 'https://pak-llm.com' },
       signal: t.signal,
     });
     if (!r.ok) return upstreamError(res, 'Pak-LLM search suggestions');
@@ -427,7 +473,7 @@ app.post('/api/ai/rag', aiLimiter, async (req, res) => {
   try {
     const r = await fetch(pakLlmUrl('/api/rag/query'), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://pak-llm.com' },
       body: JSON.stringify({ query, topK, includeSearchKnowledge }),
       signal: t.signal,
     });
@@ -459,7 +505,7 @@ app.get('/api/ai/voice', async (req, res) => {
   const t = upstreamSignal(15000);
   try {
     const r = await fetch(pakLlmUrl('/api/v1/voice/models'), {
-      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Accept: 'application/json', Origin: 'https://ummah-sync.space' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Accept: 'application/json', Origin: 'https://pak-llm.com' },
       signal: t.signal,
     });
     if (!r.ok) return upstreamError(res, 'Pak-LLM Voice models');
@@ -494,7 +540,7 @@ app.post('/api/ai/voice', aiLimiter, async (req, res) => {
   try {
     if (action === 'models') {
       const r = await fetch(pakLlmUrl('/api/v1/voice/models'), {
-        headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Accept: 'application/json', Origin: 'https://ummah-sync.space' },
+        headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Accept: 'application/json', Origin: 'https://pak-llm.com' },
         signal: t.signal,
       });
       if (!r.ok) return upstreamError(res, 'Pak-LLM Voice AI');
@@ -508,7 +554,7 @@ app.post('/api/ai/voice', aiLimiter, async (req, res) => {
         'x-api-key': apiKey,
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        Origin: 'https://ummah-sync.space',
+        Origin: 'https://pak-llm.com',
       },
       body: JSON.stringify(rest),
       signal: t.signal,

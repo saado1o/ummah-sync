@@ -51,7 +51,7 @@ const Navbar = () => {
           <Link to="/download" className="nav-link-pill" title="Download iOS, Android, PC & Mac Apps">
             <Download size={15} /> Apps
           </Link>
-          <Link to="/app" className="nav-cta">Open Web App</Link>
+          <Link to="/app" className="nav-cta">Open App</Link>
         </div>
 
         {/* Mobile menu button */}
@@ -85,7 +85,7 @@ const Navbar = () => {
           </Link>
         ))}
         <Link to="/app" className="mobile-nav-cta" onClick={() => setIsMobileMenuOpen(false)}>
-          Open Web App
+          Open App
         </Link>
       </div>
     </nav>

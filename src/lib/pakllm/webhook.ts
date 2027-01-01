@@ -6,6 +6,9 @@ export type PakLlmWebhookEventType =
   | 'voice.transcribed'
   | 'voice.turn_completed'
   | 'voice.call_ended'
+  | 'video_ai.turn_completed'
+  | 'video_ai.session_started'
+  | 'video_ai.session_ended'
   | 'search.completed'
   | 'rag.enriched'
   | 'workflow.completed';
@@ -32,6 +35,9 @@ const SUPPORTED_EVENTS = new Set<string>([
   'voice.transcribed',
   'voice.turn_completed',
   'voice.call_ended',
+  'video_ai.turn_completed',
+  'video_ai.session_started',
+  'video_ai.session_ended',
   'search.completed',
   'rag.enriched',
   'workflow.completed',
@@ -58,21 +64,29 @@ export function verifyPakLlmSignature(
   const providedHex = headerVal.trim().replace(/^sha256=/i, '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(providedHex)) return false;
 
+  const bodyText = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody;
   const tsVal = Array.isArray(timestampHeader) ? timestampHeader[0] : timestampHeader;
-  const payload = tsVal
-    ? `${tsVal.trim()}${Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody}`
-    : rawBody;
-
-  const expectedHex = crypto
-    .createHmac('sha256', secret)
-    .update(payload)
-    .digest('hex');
+  // Pak-LLM signs the raw request body and sends x-pakllm-timestamp as event
+  // metadata. Some older/receiver-side integrations also sign timestamp+body.
+  // Accept both canonical formats while keeping constant-time comparison.
+  const candidates = [bodyText];
+  if (tsVal && String(tsVal).trim()) {
+    candidates.push(`${String(tsVal).trim()}${bodyText}`);
+  }
 
   const providedBuf = Buffer.from(providedHex, 'hex');
-  const expectedBuf = Buffer.from(expectedHex, 'hex');
-  if (providedBuf.length !== expectedBuf.length) return false;
+  for (const payload of candidates) {
+    const expectedHex = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    if (
+      providedBuf.length === expectedBuf.length &&
+      crypto.timingSafeEqual(providedBuf, expectedBuf)
+    ) {
+      return true;
+    }
+  }
 
-  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+  return false;
 }
 
 export function computePakLlmSignature(

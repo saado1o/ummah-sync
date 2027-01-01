@@ -50,6 +50,8 @@ export interface SbfUserSession {
   issuer: string;
   idTokenHint?: string;
   accessToken?: string;
+  refreshToken?: string;
+  accessTokenExpiresAt?: number;
   issuedAt: number;
   expiresAt: number;
 }
@@ -474,6 +476,52 @@ export async function exchangeAuthorizationCode(
       throw new Error('Token exchange returned no access_token or id_token');
     }
     return data as { access_token: string; id_token: string; refresh_token?: string; expires_in?: number };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function refreshSbfAccessToken(
+  config: SbfOidcConfig,
+  refreshToken: string
+): Promise<{ access_token: string; id_token?: string; refresh_token?: string; expires_in?: number }> {
+  if (!refreshToken) throw new Error('Missing SBF refresh token');
+  const payload: Record<string, string> = {
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: config.clientId,
+  };
+  if (config.clientSecret) payload.client_secret = config.clientSecret;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    let res = await fetch(`${config.issuer}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    if (res.status === 415 || res.status === 422) {
+      res = await fetch(`${config.issuer}/oauth2/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams(payload).toString(),
+        signal: controller.signal,
+      });
+    }
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new Error(`Token refresh failed (${res.status}) ${detail.replace(/\s+/g, ' ').slice(0, 200)}`);
+    }
+    const data = (await res.json()) as {
+      access_token?: string;
+      id_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+    };
+    if (!data.access_token) throw new Error('Token refresh returned no access_token');
+    return data as { access_token: string; id_token?: string; refresh_token?: string; expires_in?: number };
   } finally {
     clearTimeout(timer);
   }

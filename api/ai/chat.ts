@@ -52,19 +52,22 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
     }
 
     if (stream) {
-      const upstream = await client.streamChatCompletions({ model, messages, input: inputText, guidelines, stream: true, temperature, incognito });
+      // Pak-LLM upstream streaming currently returns upstream provider errors; its
+      // standard completion endpoint is reliable, so fetch that and relay tokens
+      // to the browser in our SSE token format.
+      const data = await client.chatCompletions({ model, messages, input: inputText, guidelines, stream: false, temperature, incognito });
+      const content = String(data?.choices?.[0]?.message?.content || '').trim();
+      if (!content) throw new Error('Pak-LLM returned an empty response');
       res.statusCode = 200;
-      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
       res.setHeader('X-Accel-Buffering', 'no');
-      if (upstream.body) {
-        const reader = upstream.body.getReader();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          res.write(Buffer.from(value));
-        }
+      const tokens = content.match(/\S+\s*/g) || [content];
+      for (const token of tokens) {
+        res.write(`data: ${JSON.stringify({ token, model, incognito })}\n\n`);
       }
+      res.write(`data: ${JSON.stringify({ done: true, model, incognito })}\n\n`);
       res.end();
       return;
     }

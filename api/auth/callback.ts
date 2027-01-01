@@ -97,6 +97,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       // Kept server-side (signed HttpOnly cookie) so Sign Out can call the
       // IdP's POST /oauth2/logout and /oauth2/revoke endpoints with Bearer auth.
       accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      accessTokenExpiresAt: now + (tokens.expires_in ?? 900) * 1000,
       issuedAt: now,
       expiresAt: now + SESSION_MAX_AGE_SECONDS * 1000,
     };

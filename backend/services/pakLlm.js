@@ -1,11 +1,11 @@
 /**
  * Pak-LLM AI Sovereign Client (Sole AI Model for Ummah Sync)
- * Endpoint: https://api.pak-llm.com/v1/chat/completions
+ * Endpoint: https://pak-llm.com/api/v1/chat/completions
  * Flagship Model: pak-llm-v3-ummah
  * Developed by SBF Consultancy (Pvt.) Ltd.
  */
 
-const PAK_LLM_BASE_URL = (process.env.PAK_LLM_BASE_URL || 'https://api.pak-llm.com/v1').replace(/\/+$/, '');
+const PAK_LLM_BASE_URL = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com/api/v1').replace(/\/+$/, '');
 const PAK_LLM_MODEL = process.env.PAK_LLM_MODEL || 'pak-llm-v3-ummah';
 
 const SYSTEM_PROMPT = `You are Pak-LLM AI (${PAK_LLM_MODEL}), the sole sovereign AI assistant inside Ummah Sync (ummah-sync.space), a project of SBF Consultancy (Pvt.) Ltd.
@@ -85,7 +85,7 @@ async function chatCompletion(messages, { incognito = false } = {}) {
     Accept: 'application/json',
     Authorization: `Bearer ${apiKey}`,
     'x-api-key': apiKey,
-    Origin: 'https://ummah-sync.space',
+    Origin: 'https://pak-llm.com',
   };
   if (incognito) {
     headers['X-Zero-Retention'] = 'true';
@@ -134,67 +134,12 @@ async function streamChatToSse(messages, res, { incognito = false } = {}) {
     return;
   }
 
-  const headers = {
-    'Content-Type': 'application/json',
-    Accept: 'text/event-stream',
-    Authorization: `Bearer ${apiKey}`,
-    'x-api-key': apiKey,
-    Origin: 'https://ummah-sync.space',
-  };
-  if (incognito) headers['X-Zero-Retention'] = 'true';
-  const fullMessages = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
-  const lastUserInput = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
-
-  const upstream = await fetch(`${PAK_LLM_BASE_URL}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model: PAK_LLM_MODEL,
-      input: lastUserInput,
-      messages: fullMessages,
-      guidelines: { tone: 'respectful', style: 'clear' },
-      stream: true,
-    }),
-    signal: upstreamSignal(45000).signal,
-  });
-
-  if (!upstream.ok || !upstream.body) {
-    const fallback = await chatCompletion(messages, { incognito });
-    res.write(`data: ${JSON.stringify({ token: fallback.content, model: PAK_LLM_MODEL, incognito })}\n\n`);
-    res.write(`data: ${JSON.stringify({ done: true, model: PAK_LLM_MODEL, incognito })}\n\n`);
-    res.end();
-    return;
-  }
-
-  const reader = upstream.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      const payload = trimmed.slice(5).trim();
-      if (payload === '[DONE]') {
-        res.write(`data: ${JSON.stringify({ done: true, model: PAK_LLM_MODEL, incognito })}\n\n`);
-        res.end();
-        return;
-      }
-      try {
-        const parsed = JSON.parse(payload);
-        const token = parsed?.choices?.[0]?.delta?.content;
-        if (token) {
-          res.write(`data: ${JSON.stringify({ token, model: PAK_LLM_MODEL, incognito })}\n\n`);
-        }
-      } catch {
-        // Ignore partial chunk
-      }
-    }
+  // Pak-LLM upstream streaming is unreliable; use the standard chat completion
+  // endpoint and relay tokens via SSE for a consistent UI experience.
+  const result = await chatCompletion(messages, { incognito });
+  const words = String(result.content || '').split(/(\s+)/).filter(Boolean);
+  for (const token of words) {
+    res.write(`data: ${JSON.stringify({ token, model: PAK_LLM_MODEL, incognito })}\n\n`);
   }
   res.write(`data: ${JSON.stringify({ done: true, model: PAK_LLM_MODEL, incognito })}\n\n`);
   res.end();

@@ -1,6 +1,6 @@
 /**
  * Frontend Sovereign Pak-LLM AI Client (Sole AI Model in Ummah Sync)
- * Talks to backend /api/ai/* (which proxies to https://api.pak-llm.com/v1, pak-llm-v3-ummah)
+ * Talks to backend /api/ai/* (which proxies to https://pak-llm.com/api/v1, pak-llm-v3-ummah)
  * with graceful offline/E2E fallback so the UI stays 100% responsive.
  */
 
@@ -43,7 +43,7 @@ export async function streamPakLlmChat({ messages, incognito = false, onToken })
   if (!isE2e) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
+      const timer = setTimeout(() => controller.abort(), 45000);
       const res = await fetch(`${BACKEND_URL}/api/ai/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -53,30 +53,41 @@ export async function streamPakLlmChat({ messages, incognito = false, onToken })
       clearTimeout(timer);
 
       if (res.ok && res.body) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let full = '';
-        let buffer = '';
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-          for (const line of lines) {
-            if (!line.startsWith('data:')) continue;
-            try {
-              const evt = JSON.parse(line.slice(5).trim());
-              if (evt.token) {
-                full += evt.token;
-                onToken?.(full);
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await res.json();
+          const content = String(data?.choices?.[0]?.message?.content || data?.content || '').trim();
+          if (content) {
+            onToken?.(content);
+            return { content, model: data?.model || PAK_LLM_MODEL, incognito };
+          }
+        } else {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let full = '';
+          let buffer = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              try {
+                const evt = JSON.parse(line.slice(5).trim());
+                const piece = evt.token ?? evt?.choices?.[0]?.delta?.content ?? evt?.choices?.[0]?.message?.content;
+                if (piece) {
+                  full += piece;
+                  onToken?.(full);
+                }
+              } catch {
+                // ignore
               }
-            } catch {
-              // ignore
             }
           }
+          if (full) return { content: full, model: PAK_LLM_MODEL, incognito };
         }
-        if (full) return { content: full, model: PAK_LLM_MODEL, incognito };
       }
     } catch {
       // Fall through to deterministic sovereign fallback
