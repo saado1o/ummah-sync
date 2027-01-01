@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ShieldCheck, Sparkles, AlertCircle, Lock, CheckCircle2 } from 'lucide-react';
+import { ChevronLeft, ChevronDown, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
 import BrandLogo from '../BrandLogo';
 import SignInWithSbfButton from './SignInWithSbfButton';
 import { friendlySbfAuthError } from '../../services/sbfAuth';
@@ -75,6 +75,7 @@ export default function Login({ onDemoLogin }) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showAlternatives, setShowAlternatives] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -203,20 +204,24 @@ export default function Login({ onDemoLogin }) {
 
   return (
     <div className="sbf-auth-page" data-testid="sbf-auth-page">
-      <div className="sbf-auth-card" role="main" aria-labelledby="sbf-auth-heading">
-        <nav aria-label="Back navigation" className="sbf-auth-back-nav">
+      <div className="sbf-auth-card sbf-auth-card--clean" role="main" aria-labelledby="sbf-auth-heading">
+        <div className="sbf-auth-topbar">
           <Link to="/" className="sbf-auth-back-link">
-            <ChevronLeft size={16} /> Back to Ummah Sync
+            <ChevronLeft size={16} /> Ummah Sync
           </Link>
-        </nav>
+          <span className="sbf-auth-sbf-brand">
+            <img
+              src="/sbf-consultancy-wordmark.png"
+              alt="SBF Consultancy (Pvt.) Ltd."
+              className="sbf-auth-sbf-wordmark"
+            />
+          </span>
+        </div>
 
         <div className="sbf-auth-header">
-          <BrandLogo size={54} rounded={14} />
+          <BrandLogo size={46} rounded={12} />
           <h1 id="sbf-auth-heading">Welcome to Ummah Sync</h1>
-          <p className="sbf-auth-lead">
-            Use one private <strong>@git-pub.space</strong> account across all SBF Consultancy
-            apps &mdash; no extra passwords, no ad tracking.
-          </p>
+          <p className="sbf-auth-lead">Sign in or create your account to continue.</p>
         </div>
 
         {errorMessage && (
@@ -236,159 +241,163 @@ export default function Login({ onDemoLogin }) {
 
         <div className="sbf-auth-actions">
           <SignInWithSbfButton variant="signin" next="/app" disabled={loading || googleLoading} />
-          <SignInWithSbfButton variant="signup" next="/app" disabled={loading || googleLoading} />
         </div>
+        <p className="sbf-auth-hint">
+          One private <strong>@git-pub.space</strong> account for all SBF apps.
+        </p>
 
-        <div className="sbf-auth-divider" role="separator" aria-label="Other sign-in options">
-          <span>Or use another sign-in method</span>
-        </div>
+        <button
+          type="button"
+          className="sbf-auth-alt-toggle"
+          aria-expanded={showAlternatives}
+          aria-controls="more-auth-options"
+          data-testid="more-auth-options-toggle"
+          onClick={() => {
+            setShowAlternatives((v) => !v);
+            clearErrors();
+          }}
+        >
+          <span>{showAlternatives ? 'Hide other sign-in options' : 'Other sign-in options'}</span>
+          <ChevronDown size={16} aria-hidden="true" className={showAlternatives ? 'is-open' : ''} />
+        </button>
 
-        <section className="firebase-auth-panel" aria-label="Email, phone, and Google sign-in">
-          <div className="firebase-auth-tabs" role="tablist" aria-label="Email or phone sign-in">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authMethod === 'email'}
-              className={`firebase-auth-tab ${authMethod === 'email' ? 'is-active' : ''}`}
-              onClick={() => { setAuthMethod('email'); clearErrors(); }}
-            >
-              Email
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={authMethod === 'phone'}
-              className={`firebase-auth-tab ${authMethod === 'phone' ? 'is-active' : ''}`}
-              onClick={() => { setAuthMethod('phone'); clearErrors(); }}
-            >
-              Phone + PIN
-            </button>
-          </div>
-
-          {authMethod === 'email' && (
-            <form onSubmit={handleEmailAuth} className="firebase-auth-form" data-testid="email-auth-form">
-              <input
-                type="email"
-                placeholder="Email Address"
-                aria-label="Email Address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                required
-              />
-              <input
-                type="password"
-                placeholder="Password"
-                aria-label="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={isRegistering ? 'new-password' : 'current-password'}
-                required
-              />
-              <button type="submit" className="firebase-auth-submit" disabled={loading} data-testid="email-auth-submit">
-                {loading ? 'Processing...' : isRegistering ? 'Register with Email' : 'Login with Email'}
-              </button>
-              <p className="firebase-auth-switch">
-                <button
-                  type="button"
-                  data-testid="auth-mode-register-toggle"
-                  onClick={() => { setIsRegistering(!isRegistering); clearErrors(); }}
-                >
-                  {isRegistering ? 'Already have an account? Login here' : 'Need an account? Register here'}
-                </button>
-              </p>
-              {isRegistering && (
-                <p className="firebase-auth-hint">Use at least 6 characters for your password.</p>
-              )}
-            </form>
-          )}
-
-          {authMethod === 'phone' && (
-            <form onSubmit={handlePhonePinAuth} className="firebase-auth-form" data-testid="phone-auth-form">
-              <p className="firebase-auth-hint firebase-auth-hint--box">
-                Your phone number is your account ID. Choose a memorable 6&ndash;8 digit PIN.
-              </p>
-              <input
-                type="tel"
-                placeholder="Phone Number (e.g. +923001234567)"
-                aria-label="Phone Number"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                autoComplete="tel"
-                required
-              />
-              <input
-                type="password"
-                placeholder="PIN (6–8 digits)"
-                aria-label="PIN"
-                value={pin}
-                maxLength={8}
-                inputMode="numeric"
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                className="firebase-auth-pin"
-                required
-              />
-              <button type="submit" className="firebase-auth-submit" disabled={loading} data-testid="phone-auth-submit">
-                {loading ? 'Processing...' : isRegistering ? 'Register with Phone + PIN' : 'Login with Phone + PIN'}
-              </button>
-              <p className="firebase-auth-switch">
-                <button
-                  type="button"
-                  data-testid="phone-mode-register-toggle"
-                  onClick={() => { setIsRegistering(!isRegistering); clearErrors(); }}
-                >
-                  {isRegistering ? 'Already have an account? Login here' : 'Need an account? Register here'}
-                </button>
-              </p>
-            </form>
-          )}
-
-          {showGoogleAuth && (
-            <>
-              <div className="firebase-auth-or" aria-hidden="true">
-                <span>or</span>
-              </div>
+        {showAlternatives && (
+          <section
+            id="more-auth-options"
+            className="firebase-auth-panel sbf-auth-panel-compact"
+            aria-label="Email, phone, and Google sign-in"
+          >
+            <div className="firebase-auth-tabs" role="tablist" aria-label="Email or phone sign-in">
               <button
                 type="button"
-                data-testid="google-auth-btn"
-                onClick={handleGoogleAuth}
-                disabled={loading || googleLoading}
-                className="google-auth-btn"
+                role="tab"
+                aria-selected={authMethod === 'email'}
+                className={`firebase-auth-tab ${authMethod === 'email' ? 'is-active' : ''}`}
+                onClick={() => { setAuthMethod('email'); clearErrors(); }}
               >
-                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-                </svg>
-                {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
+                Email
               </button>
-              <p className="firebase-auth-google-note">
-                Sign in or create your Ummah Sync account with Google.
-              </p>
-            </>
-          )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMethod === 'phone'}
+                className={`firebase-auth-tab ${authMethod === 'phone' ? 'is-active' : ''}`}
+                onClick={() => { setAuthMethod('phone'); clearErrors(); }}
+              >
+                Phone + PIN
+              </button>
+            </div>
 
-          <p className="firebase-auth-privacy">
-            <ShieldCheck size={14} aria-hidden="true" />
-            <span>Private sign-in with email, phone + PIN{showGoogleAuth ? ', or Google' : ''}. No ad trackers.</span>
-          </p>
-        </section>
+            {authMethod === 'email' && (
+              <form onSubmit={handleEmailAuth} className="firebase-auth-form" data-testid="email-auth-form">
+                <input
+                  type="email"
+                  placeholder="Email Address"
+                  aria-label="Email Address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  required
+                />
+                <input
+                  type="password"
+                  placeholder="Password"
+                  aria-label="Password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                  required
+                />
+                <button type="submit" className="firebase-auth-submit" disabled={loading} data-testid="email-auth-submit">
+                  {loading ? 'Processing...' : isRegistering ? 'Register with Email' : 'Login with Email'}
+                </button>
+                <p className="firebase-auth-switch">
+                  <button
+                    type="button"
+                    data-testid="auth-mode-register-toggle"
+                    onClick={() => { setIsRegistering(!isRegistering); clearErrors(); }}
+                  >
+                    {isRegistering ? 'Already have an account? Login here' : 'Need an account? Register here'}
+                  </button>
+                </p>
+                {isRegistering && (
+                  <p className="firebase-auth-hint">Use at least 6 characters for your password.</p>
+                )}
+              </form>
+            )}
 
-        <ul className="sbf-auth-benefits" aria-label="Account privacy highlights">
-          <li>
-            <Lock size={15} aria-hidden="true" />
-            <span>Private encrypted messaging, group calls &amp; App-Lock protection</span>
-          </li>
-          <li>
-            <Sparkles size={15} aria-hidden="true" />
-            <span>Built-in Pak-LLM AI assistant with Private AI Mode</span>
-          </li>
-          <li>
-            <CheckCircle2 size={15} aria-hidden="true" />
-            <span>One unified SBF Account &mdash; zero ads, zero tracking</span>
-          </li>
-        </ul>
+            {authMethod === 'phone' && (
+              <form onSubmit={handlePhonePinAuth} className="firebase-auth-form" data-testid="phone-auth-form">
+                <p className="firebase-auth-hint">
+                  Your phone number is your account ID. Choose a memorable 6&ndash;8 digit PIN.
+                </p>
+                <input
+                  type="tel"
+                  placeholder="Phone Number (e.g. +923001234567)"
+                  aria-label="Phone Number"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  autoComplete="tel"
+                  required
+                />
+                <input
+                  type="password"
+                  placeholder="PIN (6-8 digits)"
+                  aria-label="PIN"
+                  value={pin}
+                  maxLength={8}
+                  inputMode="numeric"
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                  className="firebase-auth-pin"
+                  required
+                />
+                <button type="submit" className="firebase-auth-submit" disabled={loading} data-testid="phone-auth-submit">
+                  {loading ? 'Processing...' : isRegistering ? 'Register with Phone + PIN' : 'Login with Phone + PIN'}
+                </button>
+                <p className="firebase-auth-switch">
+                  <button
+                    type="button"
+                    data-testid="phone-mode-register-toggle"
+                    onClick={() => { setIsRegistering(!isRegistering); clearErrors(); }}
+                  >
+                    {isRegistering ? 'Already have an account? Login here' : 'Need an account? Register here'}
+                  </button>
+                </p>
+              </form>
+            )}
+
+            {showGoogleAuth && (
+              <>
+                <div className="firebase-auth-or" aria-hidden="true">
+                  <span>or</span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="google-auth-btn"
+                  onClick={handleGoogleAuth}
+                  disabled={loading || googleLoading}
+                  className="google-auth-btn"
+                >
+                  <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                  </svg>
+                  {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
+                </button>
+                <p className="firebase-auth-google-note">
+                  Sign in or create your Ummah Sync account with Google.
+                </p>
+              </>
+            )}
+
+            <p className="firebase-auth-privacy">
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>Private sign-in with email, phone + PIN{showGoogleAuth ? ', or Google' : ''}. No ad trackers.</span>
+            </p>
+          </section>
+        )}
 
         {showDemoBtn && onDemoLogin && (
           <button
@@ -408,10 +417,10 @@ export default function Login({ onDemoLogin }) {
           </button>
         )}
 
-        <div className="sbf-auth-trust">
-          <ShieldCheck size={15} aria-hidden="true" />
-          <span>Protected by SBF Consultancy (Pvt.) Ltd. Account Security</span>
-        </div>
+        <p className="sbf-auth-privacy-line">
+          <ShieldCheck size={14} aria-hidden="true" />
+          <span>Secured by SBF Consultancy (Pvt.) Ltd.</span>
+        </p>
 
         <p className="sbf-auth-legal">
           By continuing, you agree to the{' '}

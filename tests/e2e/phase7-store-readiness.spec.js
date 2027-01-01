@@ -8,7 +8,8 @@ test.describe('Phase 7: Store Readiness — Auth, Community Safety, Account Dele
     await page.goto('/app');
     await expect(page.getByRole('heading', { name: /Welcome to Ummah Sync/i })).toBeVisible();
     await expect(page.getByTestId('sbf-signin-btn')).toBeVisible();
-    await expect(page.getByTestId('sbf-signup-btn')).toBeVisible();
+    await expect(page.getByTestId('sbf-signin-btn')).toHaveCount(1);
+    await expect(page.getByTestId('sbf-signup-btn')).toHaveCount(0);
     await expect(page.locator('a[href="/legal/terms"]')).toBeVisible();
     await expect(page.locator('a[href="/legal/privacy"]')).toBeVisible();
     await expect(page.locator('a[href="/legal/ai-policy"]')).toBeVisible();

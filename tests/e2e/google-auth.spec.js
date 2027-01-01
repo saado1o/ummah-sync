@@ -1,23 +1,25 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', () => {
-  test('Auth card renders SBF primary buttons and keeps Firebase email, phone + PIN, and Google options available', async ({ page }) => {
+  test('Minimal auth card shows one combined SBF button with the SBF logo and keeps other options available', async ({ page }) => {
     const pageErrors = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
 
     await page.goto('/app');
     await expect(page.getByRole('heading', { name: /Welcome to Ummah Sync/i })).toBeVisible();
 
-    const signinBtn = page.getByTestId('sbf-signin-btn');
-    const signupBtn = page.getByTestId('sbf-signup-btn');
-    await expect(signinBtn).toBeVisible();
-    await expect(signinBtn).toBeEnabled();
-    await expect(signinBtn).toContainText('Continue with SBF Account');
-    await expect(signinBtn.locator('svg')).toBeVisible();
-    await expect(signupBtn).toBeVisible();
-    await expect(signupBtn).toContainText('Create Free SBF Account');
+    // One combined SBF Account button handles both sign-in and sign-up.
+    const sbfButtons = page.getByTestId('sbf-signin-btn');
+    await expect(sbfButtons).toHaveCount(1);
+    await expect(sbfButtons).toBeVisible();
+    await expect(sbfButtons).toBeEnabled();
+    await expect(sbfButtons).toContainText('Continue with SBF Account');
+    await expect(sbfButtons.locator('img.sbf-btn-logo')).toBeVisible();
+    await expect(page.getByTestId('sbf-signup-btn')).toHaveCount(0);
+    await expect(page.locator('img[alt="SBF Consultancy (Pvt.) Ltd."]')).toBeVisible();
 
-    // Firebase email + phone + PIN methods remain present alongside SBF.
+    // Other sign-in options stay available behind a single compact disclosure.
+    await page.getByTestId('more-auth-options-toggle').click();
     await expect(page.getByPlaceholder('Email Address')).toBeVisible();
     await expect(page.getByTestId('email-auth-submit')).toContainText('Login with Email');
     await expect(page.getByRole('tab', { name: 'Phone + PIN' })).toBeVisible();
@@ -55,6 +57,7 @@ test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', ()
 
   test('Google button opens the Firebase OAuth popup and handles cancellation with a friendly message', async ({ page, context }) => {
     await page.goto('/app');
+    await page.getByTestId('more-auth-options-toggle').click();
     const googleBtn = page.getByTestId('google-auth-btn');
     await expect(googleBtn).toBeVisible();
 

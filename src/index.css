@@ -4225,3 +4225,165 @@ canvas {
     bottom: auto;
   }
 }
+
+/* ==========================================================================
+   MINIMAL SBF AUTH CARD & SBF LOGO BUTTON
+   ========================================================================== */
+.sbf-auth-card--clean {
+  max-width: 400px;
+  padding: 1.6rem 1.5rem 1.3rem;
+  gap: 0.95rem;
+  border-radius: 20px;
+}
+
+.sbf-auth-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sbf-auth-sbf-brand {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: #06131f;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  flex-shrink: 0;
+}
+
+.sbf-auth-sbf-wordmark {
+  display: block;
+  height: 24px;
+  width: auto;
+}
+
+.sbf-auth-card--clean .sbf-auth-header {
+  gap: 0.35rem;
+}
+
+.sbf-auth-card--clean .sbf-auth-header h1 {
+  margin-top: 0.15rem;
+  font-size: 1.42rem;
+}
+
+.sbf-auth-card--clean .sbf-auth-lead {
+  font-size: 0.9rem;
+}
+
+.sbf-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  font-weight: 700;
+}
+
+.sbf-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #94a3b8;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+
+.sbf-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+[data-theme='dark'] .sbf-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #e2e8f0;
+}
+
+.sbf-btn-logo-wrap {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.sbf-btn-logo {
+  display: block;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.sbf-auth-hint {
+  margin: -0.3rem 0 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+[data-theme='dark'] .sbf-auth-hint {
+  color: #94a3b8;
+}
+
+.sbf-auth-alt-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  background: none;
+  border: none;
+  color: #065f46;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .sbf-auth-alt-toggle {
+  color: #6ee7b7;
+}
+
+.sbf-auth-alt-toggle:focus-visible {
+  outline: 3px solid #059669;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.sbf-auth-alt-toggle svg {
+  transition: transform 0.16s ease;
+}
+
+.sbf-auth-alt-toggle svg.is-open {
+  transform: rotate(180deg);
+}
+
+.sbf-auth-panel-compact {
+  padding-top: 0.85rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+[data-theme='dark'] .sbf-auth-panel-compact {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.sbf-auth-privacy-line {
+  margin: 0.05rem 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #065f46;
+}
+
+[data-theme='dark'] .sbf-auth-privacy-line {
+  color: #6ee7b7;
+}
+
+.sbf-auth-privacy-line svg {
+  flex-shrink: 0;
+}
