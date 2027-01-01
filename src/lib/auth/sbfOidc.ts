@@ -58,9 +58,10 @@ export function getSbfOidcConfig(env: NodeJS.ProcessEnv = process.env): SbfOidcC
   const issuer = (env.SBF_OIDC_ISSUER || DEFAULT_SBF_ISSUER).replace(/\/+$/, '');
   const clientId = (env.SBF_OIDC_CLIENT_ID || '').trim();
   const clientSecret = (env.SBF_OIDC_CLIENT_SECRET || '').trim();
-  const redirectUri = (env.SBF_OIDC_REDIRECT_URI || 'https://ummah-sync.space/api/auth/callback').trim();
+  const redirectUri = (env.SBF_OIDC_REDIRECT_URI || 'https://ummah-sync.space/api/auth/sbf/callback').trim();
   const scopes = (env.SBF_OIDC_SCOPES || DEFAULT_SBF_SCOPES).trim();
   const sessionSecret = (
+    env.SBF_OIDC_SESSION_SECRET ||
     env.SBF_SESSION_SECRET ||
     env.SBF_OIDC_CLIENT_SECRET ||
     'dev-ephemeral-sbf-session-secret-change-in-prod'
