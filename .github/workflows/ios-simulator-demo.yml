@@ -12,7 +12,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 75
     env:
-      APP_COMMIT: "bbdbdae7a3bb73112d09a5669412e521a47b44b8"
+      APP_COMMIT: "642cb596a13664171b1169b8615b5e81e094b936"
       DEMO_EMAIL: "iosdemo-${{ github.run_id }}@ummah-sync.space"
       DEMO_PASSWORD: "ReviewDemo#2026"
       MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
