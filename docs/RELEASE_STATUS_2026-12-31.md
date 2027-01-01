@@ -69,11 +69,23 @@
 - **Zara voice fluency & accent**: Markdown/emoji/URL/non-English script cleanup into spoken scripts with abbreviation expansion and natural pauses; English replies now use the professional British English voice profile (Sophia, `en-GB`, warm neutral pace) while Urdu replies keep Zara (`ur-PK`); voice profile badge shown on AI voice replies.
 - **Branding cleanup**: removed third-party brand references from product UI/comments and replaced the old gap-analysis doc with the neutral `docs/MESSAGING_GAP_ANALYSIS_2027-01.md`.
 
+## Account & chat history persistence (1 Jan 2027, reliability pass)
+
+- **Root causes fixed**:
+  - SBF Account sessions are cookie-authenticated (not Firebase-authenticated), so earlier Firestore profile/message writes silently failed and every reload reset profile, settings and chat state.
+  - Demo sessions skipped persistence entirely; chat list/state was never persisted anywhere; Firestore message docs used different ids from local messages.
+- **New durable persistence layer**:
+  - Local-first cache for every session type (profile, privacy settings, theme, chat list, starred/calls/blocked/statuses, cleared rooms and messages) restored synchronously on reload.
+  - New authenticated BFF `/api/sync/state` and `/api/sync/messages` routes and git-pub.space encrypted persistence tables/APIs (`ummah_user_states`, `ummah_sync_messages`) with SBF `sync.read`/`sync.write` scopes.
+  - SBF Account state and chat history now sync to git-pub.space (owner-isolated state; shared public/group/channel/community messages; direct messages visible to participants; AI/secret chats owner-only) and restore even when local cache is cleared.
+  - Firestore writes for Firebase accounts now use deterministic message ids and merge with local history; demo sandbox shares public room messages across sandbox accounts.
+  - Chat clearing persists via per-account cleared-room timestamps; edits/deletes/tombstones/voice notes/AI replies are persisted through the shared sync pipeline.
+
 ## Verification
 
-- Unit tests: `node --test tests/unit/*.test.mjs` (SBF OIDC, Pak-LLM client/webhook, cloud backup serialization, voice-script preparation) — **24 passed**.
-- Full Playwright suite: **107 passed (1 mobile retry) and 5 skipped** (2 live visual audit + 3 desktop-only messaging audit tests skipped on mobile; mobile parity covered by `whatsapp-complete-features.spec.js`, `cloud-backup.spec.js`, `zara-voice-ai.spec.js`, `settings-ux-and-tools.spec.js` and `ai-markdown-ui.spec.js`).
-- New Playwright audits: `settings-ux-and-tools.spec.js` (Settings hub, conversation composer, Zakat, Consult SBF; desktop + mobile), `ai-markdown-ui.spec.js` (AI Markdown rendering; desktop + mobile), `zara-voice-ai.spec.js` (mic → Pak-LLM answer → polished Zara voice output; desktop + mobile), cloud backup consent/backup/restore/delete + session-expired reconnect, messaging parity audit (desktop), Pak-LLM live/mock streaming and webhooks.
+- Unit tests: `node --test tests/unit/*.test.mjs` (SBF OIDC, Pak-LLM client/webhook, cloud backup serialization, voice-script preparation, sync persistence helpers) — **29 passed**.
+- Full Playwright suite: **113 passed, 5 skipped** (2 live visual audit + 3 desktop-only messaging audit tests skipped on mobile; mobile parity covered by `whatsapp-complete-features.spec.js`, `cloud-backup.spec.js`, `zara-voice-ai.spec.js`, `settings-ux-and-tools.spec.js`, `ai-markdown-ui.spec.js` and `persistence.spec.js`).
+- New Playwright audits: `persistence.spec.js` (demo reload persistence, SBF server restore after local cache wipe, two-account separate state + shared messages + live focus refresh; desktop + mobile), `settings-ux-and-tools.spec.js` (Settings hub, conversation composer, Zakat, Consult SBF; desktop + mobile), `ai-markdown-ui.spec.js` (AI Markdown rendering; desktop + mobile), `zara-voice-ai.spec.js` (mic → Pak-LLM answer → polished Zara voice output; desktop + mobile), cloud backup consent/backup/restore/delete + session-expired reconnect, messaging parity audit (desktop), Pak-LLM live/mock streaming and webhooks.
 - Live checks: SBF signup/signin/signout, live cloud backup enable/backup/restore on `ummahreview2027x9@git-pub.space` (backup 881 B, restore 2 messages), live SBF refresh after the 15-minute access-token expiry (rotated HttpOnly cookie, `/api/backup/settings` and `/api/backup` returned 200), live voice-note flow on `https://ummah-sync.space` (real Pak-LLM answer text + Zara `audio/mpeg` output), Pak-LLM real model response, Pak-LLM + Zara signed webhooks, Voice models/synthesize/turn. Live AI UX verified on `https://ummah-sync.space`: real Pak-LLM reply rendered as Markdown (no raw `**`), Zara `Sophia · Professional English (UK)` voice reply with clean spoken script (`en-GB`, `sophia-en`) and `audio/mpeg` output.
 - Live checks: SBF signup → app → signout → signin; Firebase email login → signout; Google popup opens/cancels with friendly error; SBF IdP token endpoint accepts client credentials; Apple/Google/Microsoft store pages live.
 
