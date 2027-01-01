@@ -4387,3 +4387,316 @@ canvas {
 .sbf-auth-privacy-line svg {
   flex-shrink: 0;
 }
+
+.sbf-auth-or {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.sbf-auth-or::before,
+.sbf-auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+[data-theme='dark'] .sbf-auth-or {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .sbf-auth-or::before,
+[data-theme='dark'] .sbf-auth-or::after {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ==========================================================================
+   CLOUD BACKUP TO GIT-PUB.SPACE (SBF ACCOUNT)
+   ========================================================================== */
+.cloud-backup-card {
+  border: 1px solid #d1fae5;
+  background: #f8fffc;
+  border-radius: 14px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+[data-theme='dark'] .cloud-backup-card {
+  background: #0b1f1a;
+  border-color: #1f4d3f;
+}
+
+.cloud-backup-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.cloud-backup-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #059669;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.cloud-backup-head strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #022c22;
+}
+
+[data-theme='dark'] .cloud-backup-head strong {
+  color: #ecfdf5;
+}
+
+.cloud-backup-head span {
+  display: block;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+[data-theme='dark'] .cloud-backup-head span {
+  color: #94a3b8;
+}
+
+.cloud-backup-note {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+[data-theme='dark'] .cloud-backup-note {
+  color: #cbd5e1;
+}
+
+.cloud-backup-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.77rem;
+  line-height: 1.45;
+  color: #334155;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .cloud-backup-check {
+  color: #e2e8f0;
+}
+
+.cloud-backup-check input {
+  margin-top: 0.15rem;
+  accent-color: #059669;
+  flex-shrink: 0;
+}
+
+.cloud-backup-check--inline {
+  align-items: center;
+  flex: 1;
+}
+
+.cloud-backup-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.cloud-backup-select {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.76rem;
+  background: #fff;
+  color: #0f172a;
+}
+
+[data-theme='dark'] .cloud-backup-select {
+  background: #071713;
+  border-color: #1f4d3f;
+  color: #f8fafc;
+}
+
+.cloud-backup-primary,
+.cloud-backup-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 9px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cloud-backup-primary {
+  flex: 1;
+  border: 1px solid #047857;
+  background: linear-gradient(135deg, #065f46 0%, #059669 100%);
+  color: #fff;
+}
+
+.cloud-backup-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cloud-backup-secondary {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #065f46;
+}
+
+[data-theme='dark'] .cloud-backup-secondary {
+  background: #132c25;
+  border-color: #1f4d3f;
+  color: #a7f3d0;
+}
+
+.cloud-backup-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cloud-backup-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cloud-backup-on-badge {
+  background: #d1fae5;
+  color: #065f46;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.69rem;
+  font-weight: 800;
+}
+
+.cloud-backup-account {
+  font-size: 0.75rem;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cloud-backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border-top: 1px solid #d1fae5;
+  padding-top: 0.55rem;
+}
+
+.cloud-backup-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.74rem;
+}
+
+.cloud-backup-item strong {
+  display: block;
+  color: #0f172a;
+}
+
+[data-theme='dark'] .cloud-backup-item strong {
+  color: #f8fafc;
+}
+
+.cloud-backup-item span {
+  color: #64748b;
+  font-size: 0.7rem;
+}
+
+.cloud-backup-item-actions {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.cloud-backup-item-actions button {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #065f46;
+  border-radius: 7px;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cloud-backup-item-actions button.is-danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.cloud-backup-item-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cloud-backup-delete-all {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: #b91c1c;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.15rem 0;
+}
+
+.cloud-backup-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  color: #475569;
+}
+
+.cloud-backup-progress-bar {
+  height: 6px;
+  background: #d1fae5;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cloud-backup-progress-bar span {
+  display: block;
+  height: 100%;
+  background: #059669;
+  transition: width 0.2s ease;
+}
+
+.cloud-backup-alert {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.55rem 0.65rem;
+  border-radius: 9px;
+  line-height: 1.45;
+}
+
+.cloud-backup-alert--error {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.cloud-backup-alert--ok {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronDown, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
+import { ChevronLeft, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react';
 import BrandLogo from '../BrandLogo';
 import SignInWithSbfButton from './SignInWithSbfButton';
 import { friendlySbfAuthError } from '../../services/sbfAuth';
@@ -75,7 +75,6 @@ export default function Login({ onDemoLogin }) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [showAlternatives, setShowAlternatives] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -246,27 +245,15 @@ export default function Login({ onDemoLogin }) {
           One private <strong>@git-pub.space</strong> account for all SBF apps.
         </p>
 
-        <button
-          type="button"
-          className="sbf-auth-alt-toggle"
-          aria-expanded={showAlternatives}
-          aria-controls="more-auth-options"
-          data-testid="more-auth-options-toggle"
-          onClick={() => {
-            setShowAlternatives((v) => !v);
-            clearErrors();
-          }}
-        >
-          <span>{showAlternatives ? 'Hide other sign-in options' : 'Other sign-in options'}</span>
-          <ChevronDown size={16} aria-hidden="true" className={showAlternatives ? 'is-open' : ''} />
-        </button>
+        <div className="sbf-auth-or" role="separator" aria-label="Other sign-in methods">
+          <span>Or continue with</span>
+        </div>
 
-        {showAlternatives && (
-          <section
-            id="more-auth-options"
-            className="firebase-auth-panel sbf-auth-panel-compact"
-            aria-label="Email, phone, and Google sign-in"
-          >
+        <section
+          id="more-auth-options"
+          className="firebase-auth-panel sbf-auth-panel-compact"
+          aria-label="Email, phone, and Google sign-in"
+        >
             <div className="firebase-auth-tabs" role="tablist" aria-label="Email or phone sign-in">
               <button
                 type="button"
@@ -396,8 +383,7 @@ export default function Login({ onDemoLogin }) {
               <ShieldCheck size={14} aria-hidden="true" />
               <span>Private sign-in with email, phone + PIN{showGoogleAuth ? ', or Google' : ''}. No ad trackers.</span>
             </p>
-          </section>
-        )}
+        </section>
 
         {showDemoBtn && onDemoLogin && (
           <button

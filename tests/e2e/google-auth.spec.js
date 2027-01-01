@@ -18,8 +18,7 @@ test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', ()
     await expect(page.getByTestId('sbf-signup-btn')).toHaveCount(0);
     await expect(page.locator('img[alt="SBF Consultancy (Pvt.) Ltd."]')).toBeVisible();
 
-    // Other sign-in options stay available behind a single compact disclosure.
-    await page.getByTestId('more-auth-options-toggle').click();
+    // Firebase email, phone + PIN and Google options stay visible alongside SBF.
     await expect(page.getByPlaceholder('Email Address')).toBeVisible();
     await expect(page.getByTestId('email-auth-submit')).toContainText('Login with Email');
     await expect(page.getByRole('tab', { name: 'Phone + PIN' })).toBeVisible();
@@ -57,7 +56,6 @@ test.describe('Unified Auth: Sign in with SBF + Firebase email/phone/Google', ()
 
   test('Google button opens the Firebase OAuth popup and handles cancellation with a friendly message', async ({ page, context }) => {
     await page.goto('/app');
-    await page.getByTestId('more-auth-options-toggle').click();
     const googleBtn = page.getByTestId('google-auth-btn');
     await expect(googleBtn).toBeVisible();
 
