@@ -45,6 +45,14 @@
   - Live fallback responses confirmed for `/api/ai/chat` and `/api/ai/voice`; unsigned `/api/webhooks/pak-llm` correctly returns 401.
   - **Follow-up:** add `PAK_LLM_API_KEY` and `PAK_LLM_WEBHOOK_SECRET` to Vercel production to enable live inference and signed webhook delivery (keys were not provided in the repository).
 
+## Additional upgrades (1 Jan 2027 follow-up)
+
+- **Cloud Backup to git-pub.space**: SBF Account users can opt in (explicit consent) and back up profile, chat history, settings, and media to git-pub.space. Backend tables/API live on Render; BFF routes add automatic token refresh; Settings UI supports manual/daily/weekly schedule, media toggle, backup/restore/delete, automatic due backup, and delete-all. Verified live with SBF test account (backup, list, restore).
+- **Pak-LLM live connection fixed**: corrected endpoint to `https://pak-llm.com/api/v1` with `Origin: https://pak-llm.com`; configured live keys/webhook secret in Vercel; serverless streaming now wraps reliable non-streaming completions; `VITE_BACKEND_URL` corrected to `https://ummah-sync.space`; live chat verified returning real model responses instead of local fallback. Signed webhook verified live.
+- **Zara Voice AI**: dedicated `PAK_LLM_ZARA_API_KEY` and `PAK_LLM_ZARA_WEBHOOK_SECRET` configured in Vercel; voice catalog path corrected (`/api/voice/models`); Voice turn/synthesize live verified; `/api/webhooks/zara` signed webhook verified live.
+- **Login / navbar polish**: one primary "Continue with SBF Account" button with SBF Consultancy mark, minimal card with SBF wordmark, other sign-in methods collapsed behind "Other sign-in options"; navbar CTA text changed to "Open App".
+- **WhatsApp parity audit**: added `docs/WHATSAPP_GAP_ANALYSIS.md` and Playwright audit suite covering chat list/search/new chat types, pin/mute/archive/clear, reply/react/edit/star/pin/poll/disappearing messages, status, calls, safety number, profile settings/theme, permissions, plus cloud backup tests.
+
 ## Verification
 
 - Unit tests: `node --test tests/unit/sbf-oidc.test.mjs tests/unit/pakllm-client.test.mjs` — **17 passed**.
