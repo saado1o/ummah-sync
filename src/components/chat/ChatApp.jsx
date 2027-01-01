@@ -78,6 +78,7 @@ import {
   loadLocalMessages,
   saveLocalMessages,
   mergeMessagesByRoom,
+  mergeRemoteMessagesForRefresh,
   fetchSbfState,
   saveSbfState,
   fetchSbfMessages,
@@ -589,6 +590,32 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       }
     })();
     return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSbfSync, user.uid]);
+
+  useEffect(() => {
+    if (!isSbfSync) return undefined;
+    let active = true;
+    const refresh = async () => {
+      if (!active) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      try {
+        const remoteMessages = await fetchSbfMessages();
+        if (active && remoteMessages && Object.keys(remoteMessages).length > 0) {
+          setMessagesByRoom((prev) => mergeRemoteMessagesForRefresh(prev, remoteMessages, user));
+        }
+      } catch {
+        // keep local state
+      }
+    };
+    const interval = setInterval(refresh, 10000);
+    const onFocus = () => refresh();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSbfSync, user.uid]);
 

@@ -17,6 +17,7 @@ const {
   loadLocalMessages,
   saveLocalMessages,
   mergeMessagesByRoom,
+  mergeRemoteMessagesForRefresh,
   shouldSyncOwnMessage,
   computeParticipants,
   isSbfSyncUser,
@@ -76,6 +77,28 @@ test('message merge deduplicates by id and sorts chronologically', () => {
   assert.deepEqual(merged.global.map((m) => m.id), ['m2', 'm1', 'm3']);
   assert.equal(merged.global[1].text, 'Edited');
   assert.equal(merged.global[1].edited, true);
+});
+
+test('live refresh merge keeps newer local own replies and adds messages from other users', () => {
+  const alice = { uid: 'alice', email: 'alice@example.com' };
+  const base = {
+    global: [
+      { id: 'own-1', senderId: 'alice', text: 'Local final reply', timestamp: 200 },
+      { id: 'other-1', senderId: 'bob', text: 'Old peer text', timestamp: 100 },
+    ],
+  };
+  const incoming = {
+    global: [
+      { id: 'own-1', senderId: 'alice', text: 'Stale server thinking...', timestamp: 200 },
+      { id: 'other-1', senderId: 'bob', text: 'Updated peer text', timestamp: 100 },
+      { id: 'other-2', senderId: 'bob', text: 'New peer reply', timestamp: 300 },
+    ],
+  };
+  const merged = mergeRemoteMessagesForRefresh(base, incoming, alice);
+  assert.equal(merged.global.find((m) => m.id === 'own-1').text, 'Local final reply');
+  assert.equal(merged.global.find((m) => m.id === 'other-1').text, 'Updated peer text');
+  assert.ok(merged.global.some((m) => m.id === 'other-2'));
+  assert.deepEqual(merged.global.map((m) => m.id), ['other-1', 'own-1', 'other-2']);
 });
 
 test('SBF sync ownership and participant helpers are scoped correctly', () => {

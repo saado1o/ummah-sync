@@ -309,6 +309,12 @@ test.describe('Account & chat history persistence', () => {
     await pageB.getByTestId('send-message-btn').click();
     await expect.poll(() => Array.from(messages.values()).some((m) => (m.text || '').includes('Wa alaykum from Bob')), { timeout: 15000 }).toBe(true);
 
+    // Alice refreshes via focus refresh and sees Bob's reply live without reload.
+    await pageA.bringToFront();
+    await pageA.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await openGlobalChat(pageA);
+    await expect(pageA.getByTestId('chat-message').filter({ hasText: 'Wa alaykum from Bob' }).first()).toBeVisible({ timeout: 15000 });
+
     // Bob's account state remains his own (not overwritten by Alice's).
     await openSettings(pageB);
     await expect(pageB.getByPlaceholder('Display Name')).not.toHaveValue('Alice Persistent');

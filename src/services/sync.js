@@ -148,6 +148,27 @@ export function mergeMessagesByRoom(base, incoming) {
   return out;
 }
 
+export function mergeRemoteMessagesForRefresh(base, incoming, user) {
+  const out = { ...(base || {}) };
+  for (const [roomId, list] of Object.entries(incoming || {})) {
+    const map = new Map((out[roomId] || []).map((m) => [m.id, m]));
+    for (const msg of Array.isArray(list) ? list : []) {
+      if (!msg || !msg.id) continue;
+      const existing = map.get(msg.id);
+      if (!existing) {
+        map.set(msg.id, msg);
+        continue;
+      }
+      const ownLocal = existing.senderId === user?.uid || existing.isAi === true;
+      if (!ownLocal) map.set(msg.id, { ...existing, ...msg });
+    }
+    out[roomId] = Array.from(map.values()).sort(
+      (a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0)
+    );
+  }
+  return out;
+}
+
 export function isPublicRoomId(roomId) {
   return roomId === 'global' || /^(Channel:|Community:|Group:)/.test(String(roomId || ''));
 }
