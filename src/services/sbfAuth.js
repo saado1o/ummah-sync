@@ -36,11 +36,14 @@ export async function fetchSbfSession() {
     window.location.port === '4173';
   if (isLocalStatic) return null;
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch('/api/auth/session', {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
+      signal: controller.signal,
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -50,6 +53,8 @@ export async function fetchSbfSession() {
     return null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -74,10 +79,10 @@ export async function logoutSbfSession() {
     });
     if (res.ok) {
       const data = await res.json();
-      return { ok: true, logoutUrl: data?.logoutUrl || '/app' };
+      return { ok: true, redirectTo: data?.redirectTo || '/app' };
     }
   } catch {
     // ignore network failure and still clear client view
   }
-  return { ok: true, logoutUrl: '/app' };
+  return { ok: true, redirectTo: '/app' };
 }

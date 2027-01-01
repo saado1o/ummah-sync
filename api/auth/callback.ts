@@ -94,6 +94,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       picture: String(userInfo?.picture || claims.picture || '').slice(0, 512),
       emailVerified: Boolean(userInfo?.email_verified ?? claims.email_verified ?? true),
       issuer: config.issuer,
+      // Kept server-side (signed HttpOnly cookie) so Sign Out can call the
+      // IdP's POST /oauth2/logout and /oauth2/revoke endpoints with Bearer auth.
+      accessToken: tokens.access_token,
       issuedAt: now,
       expiresAt: now + SESSION_MAX_AGE_SECONDS * 1000,
     };

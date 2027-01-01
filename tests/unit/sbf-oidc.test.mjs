@@ -15,6 +15,8 @@ import {
   buildLogoutUrl,
   sanitizeReturnPath,
   readSessionFromRequest,
+  exchangeAuthorizationCode,
+  logoutSbfSession,
   SESSION_COOKIE_NAME,
 } from '../../src/lib/auth/sbfOidc.ts';
 
@@ -278,4 +280,140 @@ test('verifyIdToken supports auth.git-pub.space HS256 (client_secret & IdP-inter
     nowSeconds: now,
   });
   assert.equal(c2.sub, 'sbf-user-hs2');
+
+  // Reject HS256 token with a kid that is not published in JWKS oct metadata
+  const unknownKid = makeHs256(
+    {
+      sub: 'sbf-user-hs3',
+      iss: 'https://auth.git-pub.space',
+      aud: 'sbf-web-ummah-sync',
+      exp: now + 3600,
+      nonce: 'nonce-hs-3',
+    },
+    'idp-internal-master-key',
+    'attacker-kid'
+  );
+  await assert.rejects(
+    () =>
+      verifyIdToken(unknownKid, {
+        issuer: 'https://auth.git-pub.space',
+        clientId: 'sbf-web-ummah-sync',
+        expectedNonce: 'nonce-hs-3',
+        receivedFromTlsTokenEndpoint: true,
+        octKids: new Set(['sbf-oidc-key-2026-12']),
+        nowSeconds: now,
+      }),
+    /kid not recognized/i
+  );
+});
+
+test('exchangeAuthorizationCode posts JSON to auth.git-pub.space token endpoint and parses token bundle', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(
+      JSON.stringify({
+        token_type: 'Bearer',
+        access_token: 'access-token-123',
+        id_token: 'id-token-456',
+        refresh_token: 'refresh-789',
+        expires_in: 900,
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+  try {
+    const tokens = await exchangeAuthorizationCode(
+      {
+        issuer: 'https://auth.git-pub.space',
+        clientId: 'sbf-web-ummah-sync',
+        clientSecret: 'test-secret',
+        redirectUri: 'https://ummah-sync.space/api/auth/sbf/callback',
+        scopes: 'openid profile email',
+        sessionSecret: 'x',
+      },
+      'code-abc',
+      'a'.repeat(64)
+    );
+    assert.equal(tokens.access_token, 'access-token-123');
+    assert.equal(tokens.id_token, 'id-token-456');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://auth.git-pub.space/oauth2/token');
+    assert.equal(calls[0].init.headers['Content-Type'], 'application/json');
+    const sent = JSON.parse(calls[0].init.body);
+    assert.equal(sent.grant_type, 'authorization_code');
+    assert.equal(sent.code, 'code-abc');
+    assert.equal(sent.client_id, 'sbf-web-ummah-sync');
+    assert.equal(sent.client_secret, 'test-secret');
+    assert.equal(sent.code_verifier, 'a'.repeat(64));
+    assert.equal(sent.redirect_uri, 'https://ummah-sync.space/api/auth/sbf/callback');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('exchangeAuthorizationCode falls back to form encoding for standard OIDC providers', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) {
+      return new Response(JSON.stringify({ detail: 'unsupported content type' }), { status: 415 });
+    }
+    return new Response(
+      JSON.stringify({ access_token: 'at', id_token: 'it' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+  try {
+    const tokens = await exchangeAuthorizationCode(
+      {
+        issuer: 'https://auth.git-pub.space',
+        clientId: 'sbf-web-ummah-sync',
+        clientSecret: 'test-secret',
+        redirectUri: 'https://ummah-sync.space/api/auth/sbf/callback',
+        scopes: 'openid',
+        sessionSecret: 'x',
+      },
+      'code-xyz',
+      'b'.repeat(64)
+    );
+    assert.equal(tokens.access_token, 'at');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].init.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('logoutSbfSession calls POST /oauth2/logout with Bearer token (JSON API, no browser redirect)', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify({ logged_out: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    await logoutSbfSession(
+      {
+        issuer: 'https://auth.git-pub.space',
+        clientId: 'sbf-web-ummah-sync',
+        clientSecret: 'test-secret',
+        redirectUri: 'https://ummah-sync.space/api/auth/sbf/callback',
+        scopes: 'openid',
+        sessionSecret: 'x',
+      },
+      'access-token-abc'
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://auth.git-pub.space/oauth2/logout');
+    assert.equal(calls[0].init.method, 'POST');
+    assert.equal(calls[0].init.headers.Authorization, 'Bearer access-token-abc');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

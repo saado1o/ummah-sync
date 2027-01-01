@@ -3713,6 +3713,273 @@ canvas {
   gap: 0.75rem;
 }
 
+.sbf-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.sbf-auth-divider::before,
+.sbf-auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+[data-theme='dark'] .sbf-auth-divider {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .sbf-auth-divider::before,
+[data-theme='dark'] .sbf-auth-divider::after {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.firebase-auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.firebase-auth-tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.firebase-auth-tab {
+  flex: 1;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #1e293b;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.firebase-auth-tab.is-active {
+  background: #065f46;
+  border-color: #065f46;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .firebase-auth-tab {
+  background: #132c25;
+  border-color: #1f4d3f;
+  color: #e2e8f0;
+}
+
+[data-theme='dark'] .firebase-auth-tab.is-active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+.firebase-auth-tab:focus-visible,
+.firebase-auth-form input:focus-visible,
+.firebase-auth-submit:focus-visible,
+.google-auth-btn:focus-visible,
+.firebase-auth-switch button:focus-visible {
+  outline: 3px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+.firebase-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.firebase-auth-form input {
+  width: 100%;
+  padding: 0.78rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.92rem;
+}
+
+[data-theme='dark'] .firebase-auth-form input {
+  background: #071713;
+  border-color: #1f4d3f;
+  color: #f8fafc;
+}
+
+.firebase-auth-form input::placeholder {
+  color: #64748b;
+}
+
+[data-theme='dark'] .firebase-auth-form input::placeholder {
+  color: #94a3b8;
+}
+
+.firebase-auth-form input.firebase-auth-pin {
+  font-size: 1.05rem;
+  letter-spacing: 0.22rem;
+}
+
+.firebase-auth-submit {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.72rem 0.9rem;
+  border: none;
+  border-radius: 10px;
+  background: #128c7e;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.firebase-auth-submit:hover:not(:disabled) {
+  background: #0f766e;
+}
+
+.firebase-auth-submit:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.firebase-auth-switch {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.firebase-auth-switch button {
+  background: none;
+  border: none;
+  padding: 0.15rem 0.25rem;
+  color: #065f46;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-theme='dark'] .firebase-auth-switch button {
+  color: #6ee7b7;
+}
+
+.firebase-auth-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #64748b;
+  text-align: center;
+}
+
+[data-theme='dark'] .firebase-auth-hint {
+  color: #94a3b8;
+}
+
+.firebase-auth-hint--box {
+  text-align: left;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+[data-theme='dark'] .firebase-auth-hint--box {
+  background: rgba(6, 95, 70, 0.3);
+  border-color: #1f4d3f;
+  color: #a7f3d0;
+}
+
+.firebase-auth-or {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+.firebase-auth-or::before,
+.firebase-auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+[data-theme='dark'] .firebase-auth-or::before,
+[data-theme='dark'] .firebase-auth-or::after {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.google-auth-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.72rem 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1f2937;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.google-auth-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.google-auth-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+[data-theme='dark'] .google-auth-btn {
+  background: #0f2a22;
+  color: #f8fafc;
+  border-color: #1f4d3f;
+}
+
+.firebase-auth-google-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+[data-theme='dark'] .firebase-auth-google-note {
+  color: #94a3b8;
+}
+
+.firebase-auth-privacy {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #475569;
+}
+
+[data-theme='dark'] .firebase-auth-privacy {
+  color: #cbd5e1;
+}
+
+.firebase-auth-privacy svg {
+  color: #059669;
+  flex-shrink: 0;
+}
+
 .sbf-btn {
   width: 100%;
   min-height: 48px;

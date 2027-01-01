@@ -173,7 +173,7 @@ export class PakLlmError extends Error {
 }
 
 const DEFAULT_ORIGIN = 'https://ummah-sync.space';
-const DEFAULT_BASE_URL = 'https://pak-llm.com';
+const DEFAULT_BASE_URL = 'https://api.pak-llm.com/v1';
 const DEFAULT_TIMEOUT_MS = 25_000;
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_BASE_RETRY_DELAY_MS = 350;
@@ -191,7 +191,10 @@ export class PakLlmClient {
     if (typeof window !== 'undefined') {
       throw new Error('PakLlmClient is server-only and must never be instantiated in the browser.');
     }
-    this.baseUrl = (config.baseUrl ?? process.env.PAK_LLM_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+    let baseUrl = (config.baseUrl ?? process.env.PAK_LLM_BASE_URL ?? DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
+    // Accept the bare API host as well as the versioned base URL.
+    if (/^https:\/\/api\.pak-llm\.com$/i.test(baseUrl)) baseUrl = `${baseUrl}/v1`;
+    this.baseUrl = baseUrl;
     this.apiKey = config.apiKey ?? process.env.PAK_LLM_API_KEY ?? '';
     this.origin = config.origin ?? DEFAULT_ORIGIN;
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -231,11 +234,16 @@ export class PakLlmClient {
     } = {}
   ): Promise<Response> {
     const method = options.method ?? 'POST';
-    const rawPath = path.startsWith('/') ? path : `/${path}`;
-    const normalizedPath =
-      this.baseUrl.endsWith('/v1') && rawPath.startsWith('/api/v1/')
-        ? rawPath.slice('/api/v1'.length)
-        : rawPath;
+    let normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    if (this.baseUrl.endsWith('/v1')) {
+      if (normalizedPath.startsWith('/api/v1/')) {
+        normalizedPath = normalizedPath.slice('/api/v1'.length);
+      } else if (normalizedPath.startsWith('/api/')) {
+        normalizedPath = normalizedPath.slice('/api'.length);
+      }
+    } else if (this.baseUrl.endsWith('/api/v1') && normalizedPath.startsWith('/api/v1/')) {
+      normalizedPath = normalizedPath.slice('/api/v1'.length);
+    }
     const url = `${this.baseUrl}${normalizedPath}`;
     const timeoutMs = options.timeoutMs ?? this.timeoutMs;
     let lastError: unknown;
@@ -331,13 +339,15 @@ export class PakLlmClient {
         : req.input
           ? [{ role: 'user' as const, content: req.input }]
           : [];
+    const resolvedInput =
+      req.input ?? [...resolvedMessages].reverse().find((m) => m.role === 'user')?.content;
     return this.requestJson<ChatCompletionResponse>('/api/v1/chat/completions', {
       method: 'POST',
       headers: extraHeaders,
       body: {
         model: req.model ?? 'pak-llm-v3-ummah',
+        ...(resolvedInput !== undefined ? { input: resolvedInput } : {}),
         ...(resolvedMessages.length > 0 ? { messages: resolvedMessages } : {}),
-        ...(req.input !== undefined ? { input: req.input } : {}),
         ...(req.guidelines !== undefined ? { guidelines: req.guidelines } : {}),
         stream: false,
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
@@ -355,14 +365,16 @@ export class PakLlmClient {
         : req.input
           ? [{ role: 'user' as const, content: req.input }]
           : [];
+    const resolvedInput =
+      req.input ?? [...resolvedMessages].reverse().find((m) => m.role === 'user')?.content;
     return this.requestRaw('/api/v1/chat/completions', {
       method: 'POST',
       headers: extraHeaders,
       timeoutMs: 60_000,
       body: {
         model: req.model ?? 'pak-llm-v3-ummah',
+        ...(resolvedInput !== undefined ? { input: resolvedInput } : {}),
         ...(resolvedMessages.length > 0 ? { messages: resolvedMessages } : {}),
-        ...(req.input !== undefined ? { input: req.input } : {}),
         ...(req.guidelines !== undefined ? { guidelines: req.guidelines } : {}),
         stream: true,
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),

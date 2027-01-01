@@ -2,8 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   getSbfOidcConfig,
   readSessionFromRequest,
-  revokeSbfToken,
-  buildLogoutUrl,
+  logoutSbfSession,
   serializeCookie,
   isSecureRequest,
   TX_COOKIE_NAME,
@@ -25,7 +24,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const secure = isSecureRequest(req);
 
   if (session?.accessToken) {
-    await revokeSbfToken(config, session.accessToken);
+    await logoutSbfSession(config, session.accessToken);
   }
 
   res.setHeader('Set-Cookie', [
@@ -33,10 +32,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     serializeCookie(SESSION_COOKIE_NAME, '', { maxAge: 0, httpOnly: true, secure, sameSite: 'Lax', path: '/' }),
   ]);
 
-  const origin = 'https://ummah-sync.space';
-  const logoutUrl = config.clientId
-    ? buildLogoutUrl(config, `${origin}/app`, session?.idTokenHint)
-    : '/app';
-
-  sendJson(res, 200, { loggedOut: true, logoutUrl });
+  // Session is fully revoked server-side and cookies cleared; the client can
+  // simply stay on /app and show the sign-in screen. No IdP redirect needed.
+  sendJson(res, 200, { loggedOut: true, redirectTo: '/app' });
 }

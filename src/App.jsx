@@ -27,6 +27,8 @@ import ChatApp from './components/chat/ChatApp';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import SeoHead from './components/SeoHead';
 import { fetchSbfSession } from './services/sbfAuth';
+import { auth } from './firebase';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 
 function getLocalE2eUser() {
   if (typeof window === 'undefined') return null;
@@ -55,21 +57,72 @@ function isNativeShell() {
 }
 
 function App() {
-  const [user, setUser] = useState(null);
+  const [sbfUser, setSbfUser] = useState(null);
+  const [firebaseUser, setFirebaseUser] = useState(null);
   const [demoUser, setDemoUser] = useState(() => getLocalE2eUser());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
+    let sbfResolved = false;
+    let firebaseResolved = false;
+    const finish = (force = false) => {
+      if (active && (force || (sbfResolved && firebaseResolved))) setLoading(false);
+    };
+    // Never leave the app stuck on the splash screen if one auth provider is slow
+    // (e.g. Firebase SDK initialization on a throttled mobile network).
+    const splashFallback = setTimeout(() => finish(true), 2500);
+
     fetchSbfSession()
       .then((sessionUser) => {
-        if (active) setUser(sessionUser);
+        if (active) setSbfUser(sessionUser);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        sbfResolved = true;
+        finish();
       });
-    return () => { active = false; };
+
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (currentUser) => {
+        if (!active) return;
+        setFirebaseUser(
+          currentUser
+            ? {
+                uid: currentUser.uid,
+                email: currentUser.email || '',
+                displayName: currentUser.displayName || currentUser.email?.split('@')[0] || '',
+                photoURL: currentUser.photoURL || '',
+                phoneNumber: currentUser.phoneNumber || '',
+                emailVerified: Boolean(currentUser.emailVerified),
+                provider: 'firebase',
+              }
+            : null
+        );
+        firebaseResolved = true;
+        finish();
+      },
+      () => {
+        firebaseResolved = true;
+        finish();
+      }
+    );
+
+    return () => {
+      active = false;
+      clearTimeout(splashFallback);
+      unsubscribe();
+    };
   }, []);
+
+  const handleLocalSignOut = () => {
+    setDemoUser(null);
+    setSbfUser(null);
+    setFirebaseUser(null);
+    if (auth.currentUser) {
+      signOut(auth).catch(() => {});
+    }
+  };
 
   if (loading) {
     return (
@@ -79,7 +132,7 @@ function App() {
     );
   }
 
-  const activeUser = demoUser || user;
+  const activeUser = demoUser || sbfUser || firebaseUser;
 
   return (
     <Routes>
@@ -115,7 +168,7 @@ function App() {
               <ChatApp
                 user={activeUser}
                 isDemo={Boolean(demoUser)}
-                onDemoLogout={() => { setDemoUser(null); setUser(null); }}
+                onDemoLogout={handleLocalSignOut}
               />
             ) : (
               <Login onDemoLogin={(u) => setDemoUser(u)} />

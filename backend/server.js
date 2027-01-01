@@ -28,8 +28,23 @@ const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'ummahsync-7a601'
 const ALLOWED_MODELS = new Set(['pak-llm-v1-genesis', 'pak-llm-v2-azaadi', 'pak-llm-v3-ummah']);
 const ALLOWED_ROLES = new Set(['system', 'user', 'assistant', 'tool']);
 const ALLOWED_VERTICALS = new Set(['all', 'ai', 'news', 'academic', 'pakistan']);
-const ALLOWED_VOICE_ACTIONS = new Set(['transcribe', 'synthesize', 'turn']);
+const ALLOWED_VOICE_ACTIONS = new Set(['transcribe', 'synthesize', 'turn', 'models']);
 const ALLOWED_SUGGEST_ACTIONS = new Set(['formal', 'urdu', 'islamic_greeting', 'summarize', 'proofread']);
+
+// pak-llm.com legacy base URLs used /api/v1/*; the v3 API host uses
+// https://api.pak-llm.com/v1/*. Normalize both without duplicating /v1.
+function pakLlmUrl(pathname) {
+  let base = (process.env.PAK_LLM_BASE_URL || 'https://api.pak-llm.com/v1').trim().replace(/\/+$/, '');
+  if (/^https:\/\/api\.pak-llm\.com$/i.test(base)) base = `${base}/v1`;
+  let p = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  if (base.endsWith('/v1')) {
+    if (p.startsWith('/api/v1/')) p = p.slice('/api/v1'.length);
+    else if (p.startsWith('/api/')) p = p.slice('/api'.length);
+  } else if (base.endsWith('/api/v1') && p.startsWith('/api/v1/')) {
+    p = p.slice('/api/v1'.length);
+  }
+  return `${base}${p}`;
+}
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -120,6 +135,7 @@ const SUPPORTED_WEBHOOK_EVENTS = new Set([
   'voice.synthesized',
   'voice.transcribed',
   'voice.turn_completed',
+  'voice.call_ended',
   'search.completed',
   'rag.enriched',
   'workflow.completed',
@@ -138,11 +154,13 @@ function pruneWebhookCache(now = Date.now()) {
   }
 }
 
-function verifyWebhookSignature(rawBody, sigHeader, secret) {
+function verifyWebhookSignature(rawBody, sigHeader, secret, timestampHeader) {
   if (!secret || !sigHeader) return false;
   const providedHex = String(sigHeader).trim().replace(/^sha256=/i, '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(providedHex)) return false;
-  const expectedHex = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  const ts = Array.isArray(timestampHeader) ? timestampHeader[0] : timestampHeader;
+  const payload = ts ? `${String(ts).trim()}${rawBody}` : rawBody;
+  const expectedHex = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   const a = Buffer.from(providedHex, 'hex');
   const b = Buffer.from(expectedHex, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -151,9 +169,10 @@ function verifyWebhookSignature(rawBody, sigHeader, secret) {
 app.post('/api/webhooks/pak-llm', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
   const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '');
   const signature = req.headers['x-pakllm-signature-256'];
+  const timestamp = req.headers['x-pakllm-timestamp'];
   const secret = process.env.PAK_LLM_WEBHOOK_SECRET;
 
-  if (!verifyWebhookSignature(rawBody, signature, secret)) {
+  if (!verifyWebhookSignature(rawBody, signature, secret, timestamp)) {
     return res.status(401).json({ error: 'Invalid or missing x-pakllm-signature-256 signature' });
   }
 
@@ -262,7 +281,6 @@ app.get('/api/ai/status', (req, res) => res.json(pakLlm.getStatus()));
 
 app.get('/api/ai/models', async (req, res) => {
   const apiKey = process.env.PAK_LLM_API_KEY;
-  const base = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com').replace(/\/+$/, '');
   const fallback = {
     object: 'list',
     source: 'catalog-fallback',
@@ -275,8 +293,8 @@ app.get('/api/ai/models', async (req, res) => {
   if (!apiKey) return res.json(fallback);
   const t = upstreamSignal(15000);
   try {
-    const r = await fetch(`${base}/api/v1/models`, {
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
+    const r = await fetch(pakLlmUrl('/api/v1/models'), {
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
       signal: t.signal,
     });
     if (!r.ok) return upstreamError(res, 'Pak-LLM models', 502);
@@ -341,7 +359,6 @@ app.post('/api/ai/search', aiLimiter, async (req, res) => {
   const questionText = questionCheck.value;
 
   const apiKey = process.env.PAK_LLM_API_KEY;
-  const base = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com').replace(/\/+$/, '');
   if (!apiKey) {
     return res.json({
       query: questionText || query,
@@ -356,9 +373,9 @@ app.post('/api/ai/search', aiLimiter, async (req, res) => {
   try {
     const endpoint = mode === 'paa' ? '/api/search/paa' : '/api/search/query';
     const payload = mode === 'paa' ? { question: questionText || query } : { query, vertical, region, model, privateMode: Boolean(privateMode) };
-    const r = await fetch(`${base}${endpoint}`, {
+    const r = await fetch(pakLlmUrl(endpoint), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
       body: JSON.stringify(payload),
       signal: t.signal,
     });
@@ -376,14 +393,13 @@ app.get('/api/ai/search', async (req, res) => {
   if (!qCheck.ok) return res.status(400).json({ error: 'Query too long' });
   const q = qCheck.value;
   const apiKey = process.env.PAK_LLM_API_KEY;
-  const base = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com').replace(/\/+$/, '');
   if (!apiKey) {
     return res.json({ query: q, suggestions: [`${q} Pakistan`, `${q} Urdu`, `${q} Ummah Sync`], fallback: true });
   }
   const t = upstreamSignal(15000);
   try {
-    const r = await fetch(`${base}/api/search/suggest?q=${encodeURIComponent(q)}`, {
-      headers: { Authorization: `Bearer ${apiKey}`, Origin: 'https://ummah-sync.space' },
+    const r = await fetch(pakLlmUrl(`/api/search/suggest?q=${encodeURIComponent(q)}`), {
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Origin: 'https://ummah-sync.space' },
       signal: t.signal,
     });
     if (!r.ok) return upstreamError(res, 'Pak-LLM search suggestions');
@@ -404,15 +420,14 @@ app.post('/api/ai/rag', aiLimiter, async (req, res) => {
   const includeSearchKnowledge = req.body.includeSearchKnowledge !== false;
   const query = queryCheck.value;
   const apiKey = process.env.PAK_LLM_API_KEY;
-  const base = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com').replace(/\/+$/, '');
   if (!apiKey) {
     return res.json({ query, topK, includeSearchKnowledge, answer: `Pak-LLM Sovereign RAG grounded answer for "${query}".`, citations: [], fallback: true });
   }
   const t = upstreamSignal(20000);
   try {
-    const r = await fetch(`${base}/api/rag/query`, {
+    const r = await fetch(pakLlmUrl('/api/rag/query'), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
       body: JSON.stringify({ query, topK, includeSearchKnowledge }),
       signal: t.signal,
     });
@@ -420,6 +435,37 @@ app.post('/api/ai/rag', aiLimiter, async (req, res) => {
     res.json(await r.json());
   } catch {
     return upstreamError(res, 'Pak-LLM RAG');
+  } finally {
+    t.clear();
+  }
+});
+
+app.get('/api/ai/voice', async (req, res) => {
+  const apiKey = process.env.PAK_LLM_API_KEY;
+  if (!apiKey) {
+    return res.json({
+      object: 'list',
+      service: 'Pak-LLM Voice of Awam (34 Languages)',
+      fallback: true,
+      data: [
+        { id: 'voice-of-awam-ur-pk', language: 'ur-PK', capabilities: ['transcribe', 'synthesize', 'turn'] },
+        { id: 'voice-of-awam-en-pk', language: 'en-PK', capabilities: ['transcribe', 'synthesize', 'turn'] },
+        { id: 'voice-of-awam-pa-pk', language: 'pa-PK', capabilities: ['transcribe', 'synthesize', 'turn'] },
+        { id: 'voice-of-awam-sd-pk', language: 'sd-PK', capabilities: ['transcribe', 'synthesize', 'turn'] },
+        { id: 'voice-of-awam-ps-pk', language: 'ps-PK', capabilities: ['transcribe', 'synthesize', 'turn'] },
+      ],
+    });
+  }
+  const t = upstreamSignal(15000);
+  try {
+    const r = await fetch(pakLlmUrl('/api/v1/voice/models'), {
+      headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Accept: 'application/json', Origin: 'https://ummah-sync.space' },
+      signal: t.signal,
+    });
+    if (!r.ok) return upstreamError(res, 'Pak-LLM Voice models');
+    res.json(await r.json());
+  } catch {
+    return upstreamError(res, 'Pak-LLM Voice models');
   } finally {
     t.clear();
   }
@@ -441,16 +487,29 @@ app.post('/api/ai/voice', aiLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Invalid language' });
   }
   const apiKey = process.env.PAK_LLM_API_KEY;
-  const base = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com').replace(/\/+$/, '');
   if (!apiKey) {
-    return res.json({ ok: true, action, language: rest.language || 'ur', fallback: true });
+    return res.json({ ok: true, action, language: rest.language || 'ur-PK', fallback: true });
   }
-  const map = { transcribe: '/api/v1/voice/transcribe', synthesize: '/api/v1/voice/synthesize', turn: '/api/v1/voice/turn' };
   const t = upstreamSignal(30000);
   try {
-    const r = await fetch(`${base}${map[action] || map.turn}`, {
+    if (action === 'models') {
+      const r = await fetch(pakLlmUrl('/api/v1/voice/models'), {
+        headers: { Authorization: `Bearer ${apiKey}`, 'x-api-key': apiKey, Accept: 'application/json', Origin: 'https://ummah-sync.space' },
+        signal: t.signal,
+      });
+      if (!r.ok) return upstreamError(res, 'Pak-LLM Voice AI');
+      return res.json(await r.json());
+    }
+    const map = { transcribe: '/api/v1/voice/transcribe', synthesize: '/api/v1/voice/synthesize', turn: '/api/v1/voice/turn' };
+    const r = await fetch(pakLlmUrl(map[action] || map.turn), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Origin: 'https://ummah-sync.space' },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'x-api-key': apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Origin: 'https://ummah-sync.space',
+      },
       body: JSON.stringify(rest),
       signal: t.signal,
     });

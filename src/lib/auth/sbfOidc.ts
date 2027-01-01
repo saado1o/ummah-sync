@@ -353,13 +353,17 @@ export async function verifyIdToken(
       if (!options.receivedFromTlsTokenEndpoint) {
         throw new Error('HS256 ID token signature mismatch');
       }
-      if (header.kid) {
-        const octSet = options.octKids || (await fetchJwks(options.issuer)).octKids;
-        if (octSet.size > 0 && !octSet.has(header.kid)) {
-          const refreshed = await fetchJwks(options.issuer, true);
-          if (refreshed.octKids.size > 0 && !refreshed.octKids.has(header.kid)) {
-            throw new Error('HS256 signing kid not recognized in JWKS');
-          }
+      // auth.git-pub.space signs ID tokens with an IdP-internal HS256 key and
+      // publishes only key metadata (kid) in JWKS. Require the token kid to be
+      // explicitly present in that JWKS oct key set; never accept an unlisted kid.
+      if (!header.kid) {
+        throw new Error('Missing kid for HS256 ID token');
+      }
+      const octSet = options.octKids || (await fetchJwks(options.issuer)).octKids;
+      if (!octSet.has(header.kid)) {
+        const refreshed = await fetchJwks(options.issuer, true);
+        if (!refreshed.octKids.has(header.kid)) {
+          throw new Error('HS256 signing kid not recognized in JWKS');
         }
       }
     }
@@ -402,7 +406,7 @@ export async function verifyIdToken(
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
   if (typeof payload.exp !== 'number' || payload.exp <= now) throw new Error('ID token expired');
 
-  if (payload.nonce !== undefined && !constantTimeEqual(String(payload.nonce), options.expectedNonce)) {
+  if (!payload.nonce || !constantTimeEqual(String(payload.nonce), options.expectedNonce)) {
     throw new Error('ID token nonce mismatch');
   }
 
@@ -415,33 +419,61 @@ export async function exchangeAuthorizationCode(
   code: string,
   codeVerifier: string
 ): Promise<{ access_token: string; id_token: string; refresh_token?: string; expires_in?: number }> {
-  const body = new URLSearchParams({
+  const payload: Record<string, string> = {
     grant_type: 'authorization_code',
     code,
     redirect_uri: config.redirectUri,
     client_id: config.clientId,
     code_verifier: codeVerifier,
-  });
+  };
   if (config.clientSecret) {
-    body.set('client_secret', config.clientSecret);
+    payload.client_secret = config.clientSecret;
   }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch(`${config.issuer}/oauth2/token`, {
+    // auth.git-pub.space exposes a JSON token endpoint (FastAPI Pydantic model).
+    // Sending application/x-www-form-urlencoded triggers HTTP 422. Standard OIDC
+    // providers are supported by falling back to form encoding on 415/422.
+    let res = await fetch(`${config.issuer}/oauth2/token`, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: body.toString(),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    if (!res.ok) {
-      throw new Error(`Token exchange failed (${res.status})`);
+
+    if (res.status === 415 || res.status === 422) {
+      const formBody = new URLSearchParams(payload);
+      res = await fetch(`${config.issuer}/oauth2/token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        },
+        body: formBody.toString(),
+        signal: controller.signal,
+      });
     }
-    return (await res.json()) as { access_token: string; id_token: string; refresh_token?: string; expires_in?: number };
+
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      const compactDetail = detail.replace(/\s+/g, ' ').slice(0, 300);
+      throw new Error(`Token exchange failed (${res.status})${compactDetail ? `: ${compactDetail}` : ''}`);
+    }
+    const data = (await res.json()) as {
+      access_token?: string;
+      id_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+    };
+    if (!data.access_token || !data.id_token) {
+      throw new Error('Token exchange returned no access_token or id_token');
+    }
+    return data as { access_token: string; id_token: string; refresh_token?: string; expires_in?: number };
   } finally {
     clearTimeout(timer);
   }
@@ -472,22 +504,48 @@ export async function fetchUserInfo(
 
 export async function revokeSbfToken(config: SbfOidcConfig, token?: string): Promise<void> {
   if (!token) return;
-  const body = new URLSearchParams({
-    token,
-    client_id: config.clientId,
-  });
-  if (config.clientSecret) body.set('client_secret', config.clientSecret);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
+    // auth.git-pub.space expects JSON { token } on both logout and revoke.
     await fetch(`${config.issuer}/oauth2/revoke`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ token }),
       signal: controller.signal,
     });
   } catch {
     // Best-effort revocation; local cookie is always cleared
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function logoutSbfSession(config: SbfOidcConfig, accessToken?: string): Promise<void> {
+  if (!accessToken) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    // Server-side RP-initiated logout: auth.git-pub.space requires
+    // Authorization: Bearer <access_token>, revokes the token family, and
+    // returns JSON. Never redirect the browser to a POST-only endpoint.
+    const res = await fetch(`${config.issuer}/oauth2/logout`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      await revokeSbfToken(config, accessToken);
+    }
+  } catch {
+    await revokeSbfToken(config, accessToken);
   } finally {
     clearTimeout(timer);
   }

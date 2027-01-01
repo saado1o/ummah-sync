@@ -1,11 +1,11 @@
 /**
  * Pak-LLM AI Sovereign Client (Sole AI Model for Ummah Sync)
- * Endpoint: https://pak-llm.com/api/v1/chat/completions
+ * Endpoint: https://api.pak-llm.com/v1/chat/completions
  * Flagship Model: pak-llm-v3-ummah
  * Developed by SBF Consultancy (Pvt.) Ltd.
  */
 
-const PAK_LLM_BASE_URL = (process.env.PAK_LLM_BASE_URL || 'https://pak-llm.com/api/v1').replace(/\/$/, '');
+const PAK_LLM_BASE_URL = (process.env.PAK_LLM_BASE_URL || 'https://api.pak-llm.com/v1').replace(/\/+$/, '');
 const PAK_LLM_MODEL = process.env.PAK_LLM_MODEL || 'pak-llm-v3-ummah';
 
 const SYSTEM_PROMPT = `You are Pak-LLM AI (${PAK_LLM_MODEL}), the sole sovereign AI assistant inside Ummah Sync (ummah-sync.space), a project of SBF Consultancy (Pvt.) Ltd.
@@ -82,19 +82,25 @@ async function chatCompletion(messages, { incognito = false } = {}) {
 
   const headers = {
     'Content-Type': 'application/json',
+    Accept: 'application/json',
     Authorization: `Bearer ${apiKey}`,
     'x-api-key': apiKey,
+    Origin: 'https://ummah-sync.space',
   };
   if (incognito) {
     headers['X-Zero-Retention'] = 'true';
   }
+  const fullMessages = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  const lastUserInput = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
 
   const response = await fetch(`${PAK_LLM_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
       model: PAK_LLM_MODEL,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      input: lastUserInput,
+      messages: fullMessages,
+      guidelines: { tone: 'respectful', style: 'clear' },
       stream: false,
     }),
     signal: upstreamSignal(30000).signal,
@@ -130,17 +136,23 @@ async function streamChatToSse(messages, res, { incognito = false } = {}) {
 
   const headers = {
     'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
     Authorization: `Bearer ${apiKey}`,
     'x-api-key': apiKey,
+    Origin: 'https://ummah-sync.space',
   };
   if (incognito) headers['X-Zero-Retention'] = 'true';
+  const fullMessages = [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+  const lastUserInput = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
 
   const upstream = await fetch(`${PAK_LLM_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers,
     body: JSON.stringify({
       model: PAK_LLM_MODEL,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      input: lastUserInput,
+      messages: fullMessages,
+      guidelines: { tone: 'respectful', style: 'clear' },
       stream: true,
     }),
     signal: upstreamSignal(45000).signal,

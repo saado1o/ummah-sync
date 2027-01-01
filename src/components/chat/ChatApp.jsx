@@ -1041,11 +1041,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       onDemoLogout();
       return;
     }
-    const { logoutUrl } = await logoutSbfSession();
+    await logoutSbfSession();
     if (onDemoLogout) onDemoLogout();
-    if (logoutUrl && logoutUrl.startsWith('https://auth.git-pub.space/')) {
-      window.location.assign(logoutUrl);
-    }
   };
 
   // Inactivity Auto-Lock & Privacy Blur on Tab Hide (NIST / OWASP / PECA)
