@@ -9,8 +9,9 @@ const WEBHOOK_SECRET = 'whsec_e2e_ummah_sync_secret_2026';
 
 let backendProc;
 
-function sign(rawBody, secret = WEBHOOK_SECRET) {
-  return `sha256=${crypto.createHmac('sha256', secret).update(rawBody).digest('hex')}`;
+function sign(rawBody, secret = WEBHOOK_SECRET, timestamp) {
+  const payload = timestamp ? `${timestamp}${rawBody}` : rawBody;
+  return `sha256=${crypto.createHmac('sha256', secret).update(payload).digest('hex')}`;
 }
 
 test.describe.serial('Pak-LLM Sovereign AI Ecosystem — Proxy Routes & HMAC-SHA256 Webhooks', () => {
@@ -84,6 +85,11 @@ test.describe.serial('Pak-LLM Sovereign AI Ecosystem — Proxy Routes & HMAC-SHA
     const ragJson = await ragRes.json();
     expect(ragJson.topK).toBe(4);
 
+    const voiceModelsRes = await request.get(`${API_BASE}/api/ai/voice`);
+    expect(voiceModelsRes.status()).toBe(200);
+    const voiceModelsJson = await voiceModelsRes.json();
+    expect(voiceModelsJson.service).toContain('Voice of Awam');
+
     const voiceRes = await request.post(`${API_BASE}/api/ai/voice`, {
       data: { action: 'synthesize', text: 'السلام علیکم', language: 'ur' },
     });
@@ -153,16 +159,22 @@ test.describe.serial('Pak-LLM Sovereign AI Ecosystem — Proxy Routes & HMAC-SHA
     expect(replayJson.duplicate).toBe(true);
 
     // 6. Verify all other supported event types succeed
-    for (const evtType of ['voice.synthesized', 'voice.transcribed', 'voice.turn_completed', 'search.completed', 'rag.enriched', 'workflow.completed']) {
-      const body = JSON.stringify({ id: `evt_${evtType}`, type: evtType, data: { ok: true } });
+    for (const evtType of ['voice.synthesized', 'voice.transcribed', 'voice.turn_completed', 'voice.call_ended', 'search.completed', 'rag.enriched', 'workflow.completed']) {
+      const body = JSON.stringify({ id: `evt_${evtType}`, event: evtType, data: { ok: true }, timestamp: '2026-12-31T12:00:00.000Z' });
+      const ts = '1795700000';
       const r = await request.post(`${API_BASE}/api/webhooks/pak-llm`, {
-        headers: { 'Content-Type': 'application/json', 'x-pakllm-signature-256': sign(body) },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-pakllm-timestamp': ts,
+          'x-pakllm-signature-256': sign(body, WEBHOOK_SECRET, ts),
+        },
         data: body,
       });
       expect(r.status()).toBe(200);
       const j = await r.json();
       expect(j.received).toBe(true);
       expect(j.handled).toBe(true);
+      expect(j.eventType).toBe(evtType);
     }
   });
 });

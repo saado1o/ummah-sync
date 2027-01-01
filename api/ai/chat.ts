@@ -28,12 +28,12 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
         ? {
             tone: typeof (body.guidelines as Record<string, unknown>).tone === 'string'
               ? String((body.guidelines as Record<string, unknown>).tone).slice(0, 64)
-              : undefined,
+              : 'formal',
             style: typeof (body.guidelines as Record<string, unknown>).style === 'string'
               ? String((body.guidelines as Record<string, unknown>).style).slice(0, 64)
-              : undefined,
+              : 'professional',
           }
-        : undefined;
+        : { tone: 'formal', style: 'professional' };
     const temperature = typeof body.temperature === 'number' && body.temperature >= 0 && body.temperature <= 2
       ? body.temperature
       : undefined;

@@ -1,6 +1,6 @@
 /**
  * Frontend Sovereign Pak-LLM AI Client (Sole AI Model in Ummah Sync)
- * Talks to backend /api/ai/* (which proxies to https://pak-llm.com/api/v1, pak-llm-v3-ummah)
+ * Talks to backend /api/ai/* (which proxies to https://api.pak-llm.com/v1, pak-llm-v3-ummah)
  * with graceful offline/E2E fallback so the UI stays 100% responsive.
  */
 
