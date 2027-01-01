@@ -10,8 +10,8 @@ import {
 import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
 import { io } from 'socket.io-client';
-import { auth, db, storage } from '../../firebase';
-import { signOut, deleteUser, GoogleAuthProvider, reauthenticateWithPopup } from 'firebase/auth';
+import { db, storage } from '../../firebase';
+import { logoutSbfSession } from '../../services/sbfAuth';
 import {
   collection, query, orderBy, onSnapshot, where, getDocs, writeBatch,
   addDoc, serverTimestamp, doc, setDoc, getDoc, updateDoc, deleteDoc,
@@ -62,17 +62,7 @@ const socket = io(SIGNALING_URL, {
   autoConnect: false,
   reconnectionAttempts: 3,
   transports: ['websocket', 'polling'],
-  auth: (cb) => {
-    const current = auth.currentUser;
-    if (!current) {
-      cb({});
-      return;
-    }
-    current
-      .getIdToken()
-      .then((token) => cb({ token }))
-      .catch(() => cb({}));
-  },
+  withCredentials: true,
 });
 
 const formatTimestamp = (ts) => {
@@ -123,6 +113,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const [pinSaveMsg, setPinSaveMsg] = useState('');
   const [telemetryEnabled, setTelemetryEnabled] = useState(() => getTelemetryConsent());
   const [isPrivacyBlurred, setIsPrivacyBlurred] = useState(false);
+  const [showAccountMenu, setShowAccountMenu] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [wasmReady, setWasmReady] = useState(false);
   const [safetyNumber, setSafetyNumber] = useState('');
@@ -710,7 +701,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     }
   };
 
-  // Apple App Store 5.1.1(v) / Google Play account deletion requirement
+  // Account deletion flow (clears user data & signs out of SBF Account)
   const handleDeleteAccount = async () => {
     if (deletingAccount) return;
     if (isDemo) {
@@ -720,27 +711,6 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setDeletingAccount(true);
     setDeleteError('');
     try {
-      // Google-only accounts must confirm their identity again before Firebase
-      // will allow the auth account to be deleted. Abort before removing any data.
-      const current = auth.currentUser;
-      const providers = current?.providerData?.map((p) => p.providerId) || [];
-      if (providers.includes('google.com') && !providers.includes('password')) {
-        try {
-          const googleProvider = new GoogleAuthProvider();
-          googleProvider.setCustomParameters({ prompt: 'select_account' });
-          await reauthenticateWithPopup(current, googleProvider);
-        } catch (reauthErr) {
-          if (reauthErr?.code === 'auth/popup-closed-by-user' || reauthErr?.code === 'auth/cancelled-popup-request') {
-            setDeleteError('Google confirmation was cancelled. Your account was not deleted.');
-          } else if (reauthErr?.code === 'auth/popup-blocked') {
-            setDeleteError('Please allow pop-ups for this site, then try deleting your account again.');
-          } else {
-            setDeleteError('Please confirm your Google sign-in to delete your account. Nothing was deleted.');
-          }
-          return;
-        }
-      }
-      // Remove the user's own messages and profile document first.
       const ownMessages = await getDocs(
         query(collection(db, 'messages'), where('senderId', '==', user.uid))
       );
@@ -748,18 +718,11 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       ownMessages.forEach((docSnap) => batch.delete(docSnap.ref));
       batch.delete(doc(db, 'users', user.uid));
       await batch.commit();
-      if (auth.currentUser) {
-        await deleteUser(auth.currentUser);
-      } else {
-        await signOut(auth);
-      }
+      await logoutSbfSession();
       setShowModal(null);
-    } catch (err) {
-      if (err?.code === 'auth/requires-recent-login') {
-        setDeleteError('For your security, please log out, sign back in, and try deleting your account again.');
-      } else {
-        setDeleteError('Could not delete your account right now. Please try again or email saad@sbf-consultancy.net.');
-      }
+      if (onDemoLogout) onDemoLogout();
+    } catch {
+      setDeleteError('Could not delete your account right now. Please try again or email saad@sbf-consultancy.net.');
     } finally {
       setDeletingAccount(false);
     }
@@ -1072,9 +1035,17 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setStatusText('');
   };
 
-  const handleLogout = () => {
-    if (isDemo && onDemoLogout) onDemoLogout();
-    else signOut(auth);
+  const handleLogout = async () => {
+    setShowAccountMenu(false);
+    if (isDemo && onDemoLogout) {
+      onDemoLogout();
+      return;
+    }
+    const { logoutUrl } = await logoutSbfSession();
+    if (onDemoLogout) onDemoLogout();
+    if (logoutUrl && logoutUrl.startsWith('https://auth.git-pub.space/')) {
+      window.location.assign(logoutUrl);
+    }
   };
 
   // Inactivity Auto-Lock & Privacy Blur on Tab Hide (NIST / OWASP / PECA)
@@ -1188,11 +1159,54 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           <div className="toolbar-icon" onClick={() => setShowModal('profile')} title="Settings & Privacy">
             <Settings size={21} />
           </div>
+          <button
+            type="button"
+            className="toolbar-icon"
+            data-testid="sbf-user-menu-btn"
+            aria-label="SBF Account menu"
+            aria-expanded={showAccountMenu}
+            onClick={() => setShowAccountMenu((v) => !v)}
+            title={`SBF Account (${myIdentifier})`}
+            style={{ background: 'linear-gradient(135deg, #065f46, #059669)', color: '#fff', border: 'none', borderRadius: '50%', width: 34, height: 34, fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer' }}
+          >
+            {(profile.name || myIdentifier || 'S').charAt(0).toUpperCase()}
+          </button>
           <div className="toolbar-icon" onClick={handleLogout} title="Logout">
             <LogOut size={20} />
           </div>
         </div>
       </div>
+
+      {showAccountMenu && (
+        <div className="sbf-account-popover" role="menu" data-testid="sbf-account-popover">
+          <div className="sbf-account-popover-head">
+            <div className="sbf-account-avatar">
+              {(profile.name || myIdentifier || 'S').charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <strong>{profile.name || 'SBF Member'}</strong>
+              <span>{myIdentifier}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            className="sbf-account-menu-btn"
+            onClick={() => { setShowAccountMenu(false); setShowModal('profile'); }}
+          >
+            <Settings size={15} /> Account &amp; Privacy Settings
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="sbf-account-menu-btn sbf-account-menu-btn--danger"
+            data-testid="sbf-menu-signout-btn"
+            onClick={handleLogout}
+          >
+            <LogOut size={15} /> Sign Out of SBF Account
+          </button>
+        </div>
+      )}
 
       {/* SIDEBAR */}
       <div className="sidebar">
@@ -1206,7 +1220,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <button
               type="button"
               data-testid="new-chat-btn"
@@ -1215,6 +1229,18 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
               onClick={() => setShowModal('newChat')}
             >
               <Plus size={21} />
+            </button>
+            <button
+              type="button"
+              data-testid="sbf-user-menu-btn"
+              aria-label="SBF Account menu"
+              aria-expanded={showAccountMenu}
+              className="icon-btn"
+              title={`SBF Account (${myIdentifier})`}
+              onClick={() => setShowAccountMenu((v) => !v)}
+              style={{ background: 'linear-gradient(135deg, #065f46, #059669)', color: '#fff', borderRadius: '50%', width: 32, height: 32, fontWeight: 800, fontSize: '0.82rem' }}
+            >
+              {(profile.name || myIdentifier || 'S').charAt(0).toUpperCase()}
             </button>
             <button type="button" className="icon-btn" title="Settings" onClick={() => setShowModal('profile')}>
               <MoreVertical size={20} />

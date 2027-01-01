@@ -1,0 +1,225 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  DEFAULT_SBF_ISSUER,
+  generateCodeVerifier,
+  computeS256Challenge,
+  createAuthTransaction,
+  buildAuthorizationUrl,
+  validateCallbackParams,
+  signCookiePayload,
+  verifyCookiePayload,
+  serializeCookie,
+  verifyIdToken,
+  buildLogoutUrl,
+  sanitizeReturnPath,
+  readSessionFromRequest,
+  SESSION_COOKIE_NAME,
+} from '../../src/lib/auth/sbfOidc.ts';
+
+test('PKCE S256 generates high-entropy code_verifier and valid SHA-256 base64url challenge', () => {
+  const v1 = generateCodeVerifier();
+  const v2 = generateCodeVerifier();
+  assert.notEqual(v1, v2);
+  assert.ok(v1.length >= 43 && v1.length <= 128);
+
+  const expected = crypto.createHash('sha256').update(v1, 'ascii').digest('base64url');
+  assert.equal(computeS256Challenge(v1), expected);
+  assert.throws(() => computeS256Challenge('too-short'), /between 43 and 128/);
+});
+
+test('Authorization URL enforces OAuth 2.1 code + PKCE S256 + state + nonce + signup hint', () => {
+  const config = {
+    issuer: DEFAULT_SBF_ISSUER,
+    clientId: 'ummah-sync-web',
+    clientSecret: 'test-secret',
+    redirectUri: 'https://ummah-sync.space/api/auth/callback',
+    scopes: 'openid profile email',
+    sessionSecret: 'session-secret-key',
+  };
+
+  const { tx, codeChallenge } = createAuthTransaction('signup', '/app');
+  const authUrl = new URL(buildAuthorizationUrl(config, tx, codeChallenge));
+
+  assert.equal(authUrl.origin, 'https://auth.git-pub.space');
+  assert.equal(authUrl.pathname, '/oauth2/authorize');
+  assert.equal(authUrl.searchParams.get('response_type'), 'code');
+  assert.equal(authUrl.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(authUrl.searchParams.get('code_challenge'), codeChallenge);
+  assert.equal(authUrl.searchParams.get('state'), tx.state);
+  assert.equal(authUrl.searchParams.get('nonce'), tx.nonce);
+  assert.equal(authUrl.searchParams.get('screen_hint'), 'signup');
+});
+
+test('Callback validation enforces RFC 9207 issuer, state, expiration, and rejects invalid callbacks', () => {
+  const { tx } = createAuthTransaction('signin', '/app');
+
+  // Valid callback
+  const valid = validateCallbackParams({
+    code: 'auth_code_12345',
+    state: tx.state,
+    iss: 'https://auth.git-pub.space',
+    expectedIssuer: DEFAULT_SBF_ISSUER,
+    tx,
+  });
+  assert.equal(valid.ok, true);
+
+  // Wrong issuer (RFC 9207 mix-up attack)
+  const wrongIss = validateCallbackParams({
+    code: 'auth_code_12345',
+    state: tx.state,
+    iss: 'https://evil.example.com',
+    expectedIssuer: DEFAULT_SBF_ISSUER,
+    tx,
+  });
+  assert.equal(wrongIss.ok, false);
+  if (!wrongIss.ok) assert.equal(wrongIss.code, 'invalid_issuer');
+
+  // Mismatched state (CSRF)
+  const wrongState = validateCallbackParams({
+    code: 'auth_code_12345',
+    state: 'forged-state',
+    iss: 'https://auth.git-pub.space',
+    expectedIssuer: DEFAULT_SBF_ISSUER,
+    tx,
+  });
+  assert.equal(wrongState.ok, false);
+  if (!wrongState.ok) assert.equal(wrongState.code, 'invalid_state');
+
+  // User cancelled sign-in
+  const denied = validateCallbackParams({
+    error: 'access_denied',
+    expectedIssuer: DEFAULT_SBF_ISSUER,
+    tx,
+  });
+  assert.equal(denied.ok, false);
+  if (!denied.ok) assert.equal(denied.code, 'access_denied');
+
+  // Open redirect prevention
+  assert.equal(sanitizeReturnPath('https://evil.com/phish'), '/app');
+  assert.equal(sanitizeReturnPath('//evil.com'), '/app');
+  assert.equal(sanitizeReturnPath('/admin'), '/admin');
+});
+
+test('verifyIdToken validates RS256 JWKS signature, iss, aud, exp, and nonce', async () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const kid = 'sbf-key-test-1';
+  const jwksMap = new Map([[kid, publicKey]]);
+
+  const signJwt = (payload) => {
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid })).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const sig = crypto.sign('RSA-SHA256', Buffer.from(`${header}.${body}`, 'utf8'), privateKey).toString('base64url');
+    return `${header}.${body}.${sig}`;
+  };
+
+  const now = Math.floor(Date.now() / 1000);
+  const validToken = signJwt({
+    sub: 'sbf-user-42',
+    iss: 'https://auth.git-pub.space',
+    aud: 'ummah-sync-web',
+    exp: now + 3600,
+    iat: now,
+    nonce: 'nonce-abc-123',
+    email: 'saad@git-pub.space',
+    name: 'Saad Bin Farrukh',
+  });
+
+  const claims = await verifyIdToken(validToken, {
+    issuer: 'https://auth.git-pub.space',
+    clientId: 'ummah-sync-web',
+    expectedNonce: 'nonce-abc-123',
+    jwksMap,
+    nowSeconds: now,
+  });
+  assert.equal(claims.sub, 'sbf-user-42');
+  assert.equal(claims.email, 'saad@git-pub.space');
+
+  // Reject wrong nonce
+  await assert.rejects(
+    () =>
+      verifyIdToken(validToken, {
+        issuer: 'https://auth.git-pub.space',
+        clientId: 'ummah-sync-web',
+        expectedNonce: 'different-nonce',
+        jwksMap,
+        nowSeconds: now,
+      }),
+    /nonce mismatch/i
+  );
+
+  // Reject expired token
+  const expiredToken = signJwt({
+    sub: 'sbf-user-42',
+    iss: 'https://auth.git-pub.space',
+    aud: 'ummah-sync-web',
+    exp: now - 10,
+    nonce: 'nonce-abc-123',
+  });
+  await assert.rejects(
+    () =>
+      verifyIdToken(expiredToken, {
+        issuer: 'https://auth.git-pub.space',
+        clientId: 'ummah-sync-web',
+        expectedNonce: 'nonce-abc-123',
+        jwksMap,
+        nowSeconds: now,
+      }),
+    /expired/i
+  );
+});
+
+test('BFF HttpOnly Secure SameSite=Lax cookie round-trip, tamper rejection, and logout URL', () => {
+  const secret = 'super-secret-hmac-key';
+  const session = {
+    uid: 'sbf-user-99',
+    sub: 'sbf-user-99',
+    email: 'member@git-pub.space',
+    displayName: 'SBF Member',
+    issuer: DEFAULT_SBF_ISSUER,
+    issuedAt: Date.now(),
+    expiresAt: Date.now() + 3600_000,
+  };
+
+  const signed = signCookiePayload(session, secret);
+  const setCookie = serializeCookie(SESSION_COOKIE_NAME, signed, { maxAge: 3600, httpOnly: true, secure: true, sameSite: 'Lax' });
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /Secure/);
+  assert.match(setCookie, /SameSite=Lax/);
+
+  const verified = verifyCookiePayload(signed, secret);
+  assert.equal(verified?.email, 'member@git-pub.space');
+  assert.equal(verifyCookiePayload(`${signed}tampered`, secret), null);
+
+  const hydrated = readSessionFromRequest(
+    { headers: { cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signed)}` } },
+    {
+      issuer: DEFAULT_SBF_ISSUER,
+      clientId: 'ummah-sync-web',
+      clientSecret: '',
+      redirectUri: 'https://ummah-sync.space/api/auth/callback',
+      scopes: 'openid profile email',
+      sessionSecret: secret,
+    }
+  );
+  assert.equal(hydrated?.email, 'member@git-pub.space');
+
+  const logoutUrl = new URL(
+    buildLogoutUrl(
+      {
+        issuer: DEFAULT_SBF_ISSUER,
+        clientId: 'ummah-sync-web',
+        clientSecret: '',
+        redirectUri: 'https://ummah-sync.space/api/auth/callback',
+        scopes: 'openid profile email',
+        sessionSecret: secret,
+      },
+      'https://ummah-sync.space/app',
+      'id-token-hint-xyz'
+    )
+  );
+  assert.equal(logoutUrl.origin, 'https://auth.git-pub.space');
+  assert.equal(logoutUrl.pathname, '/oauth2/logout');
+  assert.equal(logoutUrl.searchParams.get('post_logout_redirect_uri'), 'https://ummah-sync.space/app');
+});

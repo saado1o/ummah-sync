@@ -26,9 +26,7 @@ import Login from './components/auth/Login';
 import ChatApp from './components/chat/ChatApp';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import SeoHead from './components/SeoHead';
-
-import { auth } from './firebase';
-import { onAuthStateChanged } from 'firebase/auth';
+import { fetchSbfSession } from './services/sbfAuth';
 
 function getLocalE2eUser() {
   if (typeof window === 'undefined') return null;
@@ -62,11 +60,15 @@ function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setLoading(false);
-    });
-    return () => unsubscribe();
+    let active = true;
+    fetchSbfSession()
+      .then((sessionUser) => {
+        if (active) setUser(sessionUser);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   if (loading) {
@@ -113,7 +115,7 @@ function App() {
               <ChatApp
                 user={activeUser}
                 isDemo={Boolean(demoUser)}
-                onDemoLogout={() => setDemoUser(null)}
+                onDemoLogout={() => { setDemoUser(null); setUser(null); }}
               />
             ) : (
               <Login onDemoLogin={(u) => setDemoUser(u)} />

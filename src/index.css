@@ -3594,3 +3594,367 @@ canvas {
   line-height: 1.45;
   color: #475569;
 }
+
+
+/* ==========================================================================
+   SIGN IN WITH SBF — UNIFIED AUTH CARD & BUTTONS (WCAG 2.2 AA)
+   ========================================================================== */
+.sbf-auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  background: radial-gradient(circle at top, #064e3b 0%, #022c22 65%, #011813 100%);
+}
+
+.sbf-auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 22px;
+  padding: 2rem 1.75rem;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(16, 185, 129, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+[data-theme='dark'] .sbf-auth-card {
+  background: #0b1f1a;
+  color: #f8fafc;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.sbf-auth-back-nav {
+  display: flex;
+  align-items: center;
+}
+
+.sbf-auth-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: #065f46;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+[data-theme='dark'] .sbf-auth-back-link {
+  color: #6ee7b7;
+}
+
+.sbf-auth-back-link:focus-visible {
+  outline: 3px solid #059669;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.sbf-auth-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.55rem;
+}
+
+.sbf-auth-header h1 {
+  margin: 0.25rem 0 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  color: #022c22;
+}
+
+[data-theme='dark'] .sbf-auth-header h1 {
+  color: #ffffff;
+}
+
+.sbf-auth-lead {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: #334155;
+}
+
+[data-theme='dark'] .sbf-auth-lead {
+  color: #cbd5e1;
+}
+
+.sbf-auth-error {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.sbf-auth-error-close {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: #991b1b;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.25rem;
+}
+
+.sbf-auth-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.sbf-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.82rem 1.15rem;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.96rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.sbf-btn:focus-visible {
+  outline: 3px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+.sbf-btn:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.sbf-btn--signin {
+  background: linear-gradient(135deg, #065f46 0%, #059669 100%);
+  color: #ffffff;
+  border: 1px solid #047857;
+  box-shadow: 0 6px 18px rgba(5, 150, 105, 0.28);
+}
+
+.sbf-btn--signin:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(5, 150, 105, 0.36);
+}
+
+.sbf-btn--signin:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.sbf-btn--signup {
+  background: #f8fafc;
+  color: #022c22;
+  border: 1.5px solid #cbd5e1;
+}
+
+[data-theme='dark'] .sbf-btn--signup {
+  background: #132c25;
+  color: #ecfdf5;
+  border-color: #1f4d3f;
+}
+
+.sbf-btn--signup:hover:not(:disabled) {
+  background: #ecfdf5;
+  border-color: #059669;
+  transform: translateY(-1px);
+}
+
+[data-theme='dark'] .sbf-btn--signup:hover:not(:disabled) {
+  background: #183a30;
+  border-color: #10b981;
+}
+
+.sbf-btn-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid currentColor;
+  border-top-color: transparent;
+  animation: sbf-spin 0.75s linear infinite;
+}
+
+@keyframes sbf-spin {
+  to { transform: rotate(360deg); }
+}
+
+.sbf-auth-benefits {
+  list-style: none;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+[data-theme='dark'] .sbf-auth-benefits {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.sbf-auth-benefits li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.83rem;
+  color: #334155;
+}
+
+[data-theme='dark'] .sbf-auth-benefits li {
+  color: #e2e8f0;
+}
+
+.sbf-auth-benefits svg {
+  color: #059669;
+  flex-shrink: 0;
+}
+
+.sbf-demo-btn {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: #022c22;
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.sbf-auth-trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #065f46;
+}
+
+[data-theme='dark'] .sbf-auth-trust {
+  color: #6ee7b7;
+}
+
+.sbf-auth-legal {
+  margin: 0;
+  text-align: center;
+  font-size: 0.77rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+[data-theme='dark'] .sbf-auth-legal {
+  color: #94a3b8;
+}
+
+.sbf-auth-legal a {
+  color: #065f46;
+  font-weight: 700;
+}
+
+[data-theme='dark'] .sbf-auth-legal a {
+  color: #6ee7b7;
+}
+
+/* Signed-in SBF Account Menu Popover */
+.sbf-account-popover {
+  position: fixed;
+  left: 68px;
+  bottom: 16px;
+  z-index: 900;
+  width: 260px;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 14px;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 18px 42px rgba(2, 44, 34, 0.22);
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.sbf-account-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.sbf-account-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #065f46, #059669);
+  color: #ffffff;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sbf-account-popover-head strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #022c22;
+}
+
+.sbf-account-popover-head span {
+  display: block;
+  font-size: 0.76rem;
+  color: #475569;
+  word-break: break-all;
+}
+
+.sbf-account-menu-btn {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sbf-account-menu-btn--danger {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+@media (max-width: 768px) {
+  .sbf-account-popover {
+    left: auto;
+    right: 12px;
+    top: 68px;
+    bottom: auto;
+  }
+}

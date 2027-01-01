@@ -1,0 +1,83 @@
+/**
+ * Ummah Sync — Client-Side SBF Account BFF Helper
+ *
+ * All OAuth 2.1 / PKCE S256 exchanges and HttpOnly session cookies are handled
+ * strictly on the server (`/api/auth/*`). Zero tokens or secrets ever touch
+ * localStorage or client bundles.
+ */
+
+export const SBF_AUTH_ISSUER = 'https://auth.git-pub.space';
+
+export function friendlySbfAuthError(code) {
+  switch (String(code || '').toLowerCase()) {
+    case 'access_denied':
+      return 'Sign-in was cancelled. You can try again whenever you are ready.';
+    case 'expired':
+      return 'Your sign-in session expired. Please try signing in again.';
+    case 'invalid_state':
+    case 'invalid_issuer':
+      return 'For your safety, we stopped an unexpected sign-in response. Please try again.';
+    case 'token_exchange_failed':
+    case 'missing_code':
+      return 'We could not finish signing you in right now. Please check your connection and try again.';
+    case 'not_configured':
+      return 'SBF Account sign-in is being finalized for this environment. Please try again shortly.';
+    case 'network':
+      return 'Network error. Please check your internet connection and try again.';
+    default:
+      return 'Could not complete sign-in. Please try again.';
+  }
+}
+
+export async function fetchSbfSession() {
+  if (typeof window === 'undefined') return null;
+  const isLocalStatic =
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    window.location.port === '4173';
+  if (isLocalStatic) return null;
+
+  try {
+    const res = await fetch('/api/auth/session', {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.authenticated && data?.user) {
+      return data.user;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildSbfLoginHref(mode = 'signin', next = '/app') {
+  const safeMode = mode === 'signup' ? 'signup' : 'signin';
+  const safeNext = typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+  return `/api/auth/login?mode=${encodeURIComponent(safeMode)}&next=${encodeURIComponent(safeNext)}`;
+}
+
+export function startSbfAuth(mode = 'signin', next = '/app') {
+  if (typeof window === 'undefined') return;
+  const href = buildSbfLoginHref(mode, next);
+  window.location.assign(href);
+}
+
+export async function logoutSbfSession() {
+  try {
+    const res = await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return { ok: true, logoutUrl: data?.logoutUrl || '/app' };
+    }
+  } catch {
+    // ignore network failure and still clear client view
+  }
+  return { ok: true, logoutUrl: '/app' };
+}

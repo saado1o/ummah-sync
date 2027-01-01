@@ -6,7 +6,6 @@
  *  - saadfarrukh191@gmail.com
  */
 
-import { auth } from '../firebase';
 import { readLocalTelemetryBuffer } from './telemetry';
 
 export const ADMIN_ALLOWLIST = [
@@ -23,15 +22,7 @@ export function isAllowlistedAdmin(email) {
 
 async function buildAdminHeaders(email) {
   const headers = { 'Content-Type': 'application/json' };
-  try {
-    if (auth?.currentUser) {
-      const token = await auth.currentUser.getIdToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
-    }
-  } catch {
-    // ignore in E2E/demo mode
-  }
-  if (!headers.Authorization && email) {
+  if (email) {
     headers['x-admin-email'] = email.trim().toLowerCase();
   }
   return headers;
