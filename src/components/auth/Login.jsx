@@ -73,7 +73,10 @@ export default function Login({ onDemoLogin }) {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   // Pick up errors from the redirect fallback (used when the browser blocks pop-ups).
+  // Native WKWebView shells do not support the popup/redirect resolver; calling
+  // getRedirectResult there rejects with a spurious "not available" banner on launch.
   useEffect(() => {
+    if (isNativeAuthShell()) return;
     let active = true;
     getRedirectResult(auth).catch((err) => {
       if (active && err?.code) setError(friendlyAuthError(err));
