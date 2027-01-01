@@ -37,6 +37,24 @@ function buildLocalSovereignReply(prompt, action = 'chat') {
   return `As-salamu alaykum! I am Pak-LLM AI (${PAK_LLM_MODEL}), the sole sovereign AI assistant in Ummah Sync. Regarding "${clean || 'your request'}": I can help draft respectful Islamic messages, translate into Nastaliq Urdu, summarize group threads, or answer community questions privately.`;
 }
 
+let pakLlmProxyWarmed = false;
+
+/** Warm the serverless Pak-LLM function after app load so the first user prompt is fast. */
+export function warmPakLlmProxy() {
+  if (pakLlmProxyWarmed || typeof window === 'undefined') return;
+  if (import.meta.env.VITE_E2E_MODE === 'true') return;
+  pakLlmProxyWarmed = true;
+  try {
+    fetch(`${BACKEND_URL}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ warmup: true }),
+    }).catch(() => {});
+  } catch {
+    // Warmup is best-effort and never blocks UI.
+  }
+}
+
 export async function streamPakLlmChat({ messages, incognito = false, onToken }) {
   const isE2e = import.meta.env.VITE_E2E_MODE === 'true';
 

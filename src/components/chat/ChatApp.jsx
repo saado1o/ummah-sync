@@ -31,6 +31,7 @@ import {
   PAK_LLM_MODEL,
   streamPakLlmChat,
   requestPakLlmSuggest,
+  warmPakLlmProxy,
 } from '../../services/pakLlm';
 import {
   ensureLocalIdentityKey,
@@ -875,6 +876,10 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setShowModal(null);
     setMobileChatOpen(true);
   };
+
+  useEffect(() => {
+    warmPakLlmProxy();
+  }, []);
 
   // Load git-pub.space cloud backup settings whenever Settings opens for an SBF session.
   useEffect(() => {
