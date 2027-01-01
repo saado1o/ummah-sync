@@ -170,6 +170,7 @@ function App() {
             <SeoHead />
             {activeUser ? (
               <ChatApp
+                key={activeUser.uid || activeUser.sub || activeUser.email}
                 user={activeUser}
                 isDemo={Boolean(demoUser)}
                 onDemoLogout={handleLocalSignOut}

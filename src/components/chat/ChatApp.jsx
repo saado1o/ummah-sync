@@ -70,6 +70,22 @@ import {
   deleteCloudBackup,
   deleteAllCloudBackups,
 } from '../../services/backup';
+import {
+  isSbfSyncUser,
+  buildPersistedState,
+  loadLocalState,
+  saveLocalState,
+  loadLocalMessages,
+  saveLocalMessages,
+  mergeMessagesByRoom,
+  fetchSbfState,
+  saveSbfState,
+  fetchSbfMessages,
+  shouldSyncOwnMessage,
+  messageFingerprint,
+  upsertSbfMessage,
+  deleteSbfMessage,
+} from '../../services/sync';
 
 const BLOCKED_UPLOAD_EXTS = new Set(['html', 'htm', 'svg', 'js', 'mjs', 'cjs', 'exe', 'bat', 'cmd', 'ps1', 'sh', 'php']);
 
@@ -158,20 +174,79 @@ const formatBackupDate = (value) => {
   return d.toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
+const mergeInitialChats = (defaults, saved) => {
+  const savedList = Array.isArray(saved) ? saved.filter((c) => c && c.id) : [];
+  if (savedList.length === 0) return defaults;
+  const byId = new Map(defaults.map((c) => [c.id, { ...c }]));
+  for (const chat of savedList) {
+    byId.set(chat.id, { ...(byId.get(chat.id) || {}), ...chat });
+  }
+  const ordered = [];
+  const seen = new Set();
+  for (const chat of savedList) {
+    if (seen.has(chat.id)) continue;
+    seen.add(chat.id);
+    ordered.push(byId.get(chat.id));
+  }
+  for (const chat of defaults) {
+    if (seen.has(chat.id)) continue;
+    seen.add(chat.id);
+    ordered.push(byId.get(chat.id));
+  }
+  return ordered;
+};
+
+const DEFAULT_CALL_HISTORY = [
+  { id: 'c1', peer: 'SBF Global Team', type: 'voice', direction: 'outgoing', duration: '04:12', timestamp: Date.now() - 3600000 },
+];
+
+const buildDefaultMessages = () => ({
+  [PAK_LLM_CHAT_ID]: [
+    {
+      id: 'welcome-pak-llm',
+      text: `As-salamu alaykum! I am **Pak-LLM AI** (${PAK_LLM_MODEL}), your sole sovereign AI assistant in Ummah Sync. Ask me anything, translate to Urdu, refine messages with Islamic Adab, or toggle Incognito AI Mode for zero-retention privacy.`,
+      senderId: 'pak-llm-ai',
+      senderEmail: 'Pak-LLM AI',
+      isAi: true,
+      timestamp: Date.now() - 60000,
+    },
+  ],
+  global: [
+    {
+      id: 'welcome-global',
+      text: 'As-salamu alaykum! Welcome to Ummah Sync (ummah-sync.space). Type @Pak-LLM in any chat to summon Pak-LLM AI.',
+      senderId: 'system-welcome',
+      senderEmail: 'SBF Consultancy (Pvt.) Ltd.',
+      timestamp: Date.now() - 120000,
+      reactions: { '🤲': 1 },
+    },
+  ],
+});
+
 export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const rawIdentifier = user.email || user.phoneNumber || user.uid;
   const myIdentifier = rawIdentifier.endsWith('@ummah-sync.app')
     ? rawIdentifier.replace('@ummah-sync.app', '')
     : rawIdentifier;
+  const isSbfSync = !isDemo && isSbfSyncUser(user);
+  const initialPersisted = useMemo(() => {
+    if (typeof window === 'undefined') return { state: null, messages: {} };
+    return {
+      state: loadLocalState(user),
+      messages: loadLocalMessages(user, { isDemo }),
+    };
+    // Component is keyed per active user in App.jsx, so this runs once per account session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const [chats, setChats] = useState(DEFAULT_CHATS);
+  const [chats, setChats] = useState(() => mergeInitialChats(DEFAULT_CHATS, initialPersisted.state?.chats));
   const [activeChatId, setActiveChatId] = useState('SBF Global Team');
   const [folderFilter, setFolderFilter] = useState('all'); // all | unread | group | channel | community | ai
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [inChatSearch, setInChatSearch] = useState('');
   const [showInChatSearch, setShowInChatSearch] = useState(false);
 
-  const [profile, setProfile] = useState({
+  const [profile, setProfile] = useState(() => ({
     name: user.displayName || myIdentifier,
     about: 'Available • Private & Protected',
     theme: 'light',
@@ -182,7 +257,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     aboutPrivacy: 'everyone',
     onlinePrivacy: 'everyone',
     readReceipts: true,
-  });
+    ...(initialPersisted.state?.profile || {}),
+  }));
 
   // Security, Enterprise App-Lock & E2EE state (zero plaintext PIN storage)
   const [appLockCfg, setAppLockCfg] = useState(() => getAppLockConfig(user.uid));
@@ -203,49 +279,44 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const [isAILoading, setIsAILoading] = useState(false);
   const [showMentionPopup, setShowMentionPopup] = useState(false);
 
-  // Messaging state
-  const [messagesByRoom, setMessagesByRoom] = useState({
-    [PAK_LLM_CHAT_ID]: [
-      {
-        id: 'welcome-pak-llm',
-        text: `As-salamu alaykum! I am **Pak-LLM AI** (${PAK_LLM_MODEL}), your sole sovereign AI assistant in Ummah Sync. Ask me anything, translate to Urdu, refine messages with Islamic Adab, or toggle Incognito AI Mode for zero-retention privacy.`,
-        senderId: 'pak-llm-ai',
-        senderEmail: 'Pak-LLM AI',
-        isAi: true,
-        timestamp: Date.now() - 60000,
-      },
-    ],
-    global: [
-      {
-        id: 'welcome-global',
-        text: 'As-salamu alaykum! Welcome to Ummah Sync (ummah-sync.space). Type @Pak-LLM in any chat to summon Pak-LLM AI.',
-        senderId: 'system-welcome',
-        senderEmail: 'SBF Consultancy (Pvt.) Ltd.',
-        timestamp: Date.now() - 120000,
-        reactions: { '🤲': 1 },
-      },
-    ],
-  });
+  // Messaging state (hydrated from durable local cache + server sync)
+  const [messagesByRoom, setMessagesByRoom] = useState(() => (
+    mergeMessagesByRoom(buildDefaultMessages(), initialPersisted.messages || {})
+  ));
+  const [clearedRooms, setClearedRooms] = useState(() => (
+    initialPersisted.state?.clearedRooms && typeof initialPersisted.state.clearedRooms === 'object'
+      ? initialPersisted.state.clearedRooms
+      : {}
+  ));
+  const [serverSyncReady, setServerSyncReady] = useState(!isSbfSync);
   const [message, setMessage] = useState('');
   const [replyingTo, setReplyingTo] = useState(null);
   const [editingMsg, setEditingMsg] = useState(null);
   const [pinnedMsgId, setPinnedMsgId] = useState(null);
-  const [starredIds, setStarredIds] = useState({});
+  const [starredIds, setStarredIds] = useState(() => (
+    initialPersisted.state?.starredIds && typeof initialPersisted.state.starredIds === 'object'
+      ? initialPersisted.state.starredIds
+      : {}
+  ));
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
 
   // Status, Calls, Modals
   const [sidebarTab, setSidebarTab] = useState('chats');
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
-  const [myStatuses, setMyStatuses] = useState([]);
+  const [myStatuses, setMyStatuses] = useState(() => (
+    Array.isArray(initialPersisted.state?.myStatuses) ? initialPersisted.state.myStatuses : []
+  ));
   const [contactStatuses, setContactStatuses] = useState([]);
   const [viewingStatus, setViewingStatus] = useState(null);
   const [showStatusCompose, setShowStatusCompose] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [statusBg, setStatusBg] = useState('#128C7E');
 
-  const [callHistory, setCallHistory] = useState([
-    { id: 'c1', peer: 'SBF Global Team', type: 'voice', direction: 'outgoing', duration: '04:12', timestamp: Date.now() - 3600000 },
-  ]);
+  const [callHistory, setCallHistory] = useState(() => (
+    Array.isArray(initialPersisted.state?.callHistory)
+      ? initialPersisted.state.callHistory
+      : DEFAULT_CALL_HISTORY
+  ));
   const [activeCall, setActiveCall] = useState(null);
   const [incomingCallData, setIncomingCallData] = useState(null);
   const [callStream, setCallStream] = useState(null);
@@ -267,7 +338,9 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const [backupMessage, setBackupMessage] = useState('');
   const [backupError, setBackupError] = useState('');
   const isSbfBackupEligible = !isDemo && isSbfBackupUser(user);
-  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [blockedUsers, setBlockedUsers] = useState(() => (
+    Array.isArray(initialPersisted.state?.blockedUsers) ? initialPersisted.state.blockedUsers : []
+  ));
   const [reportedMsgIds, setReportedMsgIds] = useState({});
   const [reportTarget, setReportTarget] = useState(null);
   const [reportReason, setReportReason] = useState('Harassment or abuse');
@@ -334,6 +407,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const remoteVideoRef = useRef(null);
   const localVideoRef = useRef(null);
   const iceCandidateQueue = useRef([]);
+  const syncedFingerprintsRef = useRef(new Map());
 
   const activeChatObj = chats.find((c) => c.id === activeChatId) || chats[0];
   const isAiChat = activeChatId === PAK_LLM_CHAT_ID;
@@ -345,7 +419,12 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
         ? activeChatId
         : [myIdentifier, activeChatId].sort().join('_');
 
-  const rawMessages = messagesByRoom[currentRoomId] || [];
+  const rawMessages = useMemo(() => {
+    const list = messagesByRoom[currentRoomId] || [];
+    const clearedAt = Number(clearedRooms[currentRoomId]) || 0;
+    if (!clearedAt) return list;
+    return list.filter((m) => (Number(m.timestamp) || 0) > clearedAt);
+  }, [messagesByRoom, currentRoomId, clearedRooms]);
 
   // Initialize Rust WASM + local E2EE identity key
   useEffect(() => {
@@ -448,9 +527,112 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     };
   }, [myIdentifier, isDemo]);
 
-  // Firestore real-time sync (skipped in local sandbox/E2E demo mode)
+  // Keep the saved theme applied across reloads for every account type.
   useEffect(() => {
-    if (isDemo) return;
+    if (profile.theme) document.documentElement.setAttribute('data-theme', profile.theme);
+  }, [profile.theme]);
+
+  // Local-first persistence: every session type retains profile, settings,
+  // chats, statuses and chat history across refreshes and app restarts.
+  useEffect(() => {
+    saveLocalState(user, buildPersistedState({
+      profile,
+      chats,
+      starredIds,
+      callHistory,
+      blockedUsers,
+      myStatuses,
+      clearedRooms,
+    }));
+  }, [user, profile, chats, starredIds, callHistory, blockedUsers, myStatuses, clearedRooms]);
+
+  useEffect(() => {
+    saveLocalMessages(user, messagesByRoom, { isDemo });
+  }, [user, messagesByRoom, isDemo]);
+
+  // SBF Account durable sync (profile, settings, chat list + shared messages on git-pub.space)
+  useEffect(() => {
+    if (!isSbfSync) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const remoteState = await fetchSbfState();
+        if (active && remoteState) {
+          const remoteUpdated = Number(remoteState.updatedAt) || 0;
+          const localUpdated = Number(initialPersisted.state?.updatedAt) || 0;
+          if (remoteUpdated >= localUpdated) {
+            if (remoteState.profile && typeof remoteState.profile === 'object') {
+              setProfile((prev) => ({ ...prev, ...remoteState.profile }));
+            }
+            if (Array.isArray(remoteState.chats) && remoteState.chats.length > 0) {
+              setChats(mergeInitialChats(DEFAULT_CHATS, remoteState.chats));
+            }
+            if (remoteState.starredIds && typeof remoteState.starredIds === 'object') {
+              setStarredIds(remoteState.starredIds);
+            }
+            if (Array.isArray(remoteState.callHistory)) setCallHistory(remoteState.callHistory);
+            if (Array.isArray(remoteState.blockedUsers)) setBlockedUsers(remoteState.blockedUsers);
+            if (Array.isArray(remoteState.myStatuses)) setMyStatuses(remoteState.myStatuses);
+            if (remoteState.clearedRooms && typeof remoteState.clearedRooms === 'object') {
+              setClearedRooms(remoteState.clearedRooms);
+            }
+          }
+        }
+        const remoteMessages = await fetchSbfMessages();
+        if (active && remoteMessages && Object.keys(remoteMessages).length > 0) {
+          setMessagesByRoom((prev) => mergeMessagesByRoom(prev, remoteMessages));
+        }
+      } catch {
+        // Offline / transient outage: local cache remains the source of truth.
+      } finally {
+        if (active) setServerSyncReady(true);
+      }
+    })();
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSbfSync, user.uid]);
+
+  useEffect(() => {
+    if (!isSbfSync || !serverSyncReady) return undefined;
+    const timer = setTimeout(() => {
+      saveSbfState(buildPersistedState({
+        profile,
+        chats,
+        starredIds,
+        callHistory,
+        blockedUsers,
+        myStatuses,
+        clearedRooms,
+      })).catch(() => {});
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [isSbfSync, serverSyncReady, user, profile, chats, starredIds, callHistory, blockedUsers, myStatuses, clearedRooms]);
+
+  useEffect(() => {
+    if (!isSbfSync || !serverSyncReady) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      for (const [roomId, list] of Object.entries(messagesByRoom)) {
+        for (const msg of Array.isArray(list) ? list : []) {
+          if (cancelled) return;
+          if (!shouldSyncOwnMessage(msg, user)) continue;
+          const fp = messageFingerprint(roomId, msg);
+          if (syncedFingerprintsRef.current.get(msg.id) === fp) continue;
+          try {
+            await upsertSbfMessage({ roomId, message: msg, user });
+            syncedFingerprintsRef.current.set(msg.id, fp);
+          } catch {
+            // retried on next state change / reload
+          }
+        }
+      }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [messagesByRoom, isSbfSync, serverSyncReady, user]);
+
+  // Firestore real-time sync for Firebase-auth accounts (SBF uses git-pub sync above).
+  useEffect(() => {
+    if (isDemo || isSbfSync) return undefined;
     const userDocRef = doc(db, 'users', user.uid);
     getDoc(userDocRef).then((snap) => {
       if (snap.exists() && snap.data().profile) {
@@ -479,18 +661,19 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       for (const docSnap of snapshot.docs) {
         const data = docSnap.data();
         const rId = data.roomId || 'global';
-        if (!grouped[rId]) grouped[rId] = [];
+        if (grouped[rId] === undefined) grouped[rId] = [];
         let displayText = data.text || '';
         if (data.ciphertext && data.iv) {
           displayText = await decryptMessage(rId, { ciphertext: data.ciphertext, iv: data.iv });
         }
         grouped[rId].push({ id: docSnap.id, ...data, text: displayText });
       }
-      setMessagesByRoom((prev) => ({ ...prev, ...grouped }));
+      setMessagesByRoom((prev) => mergeMessagesByRoom(prev, grouped));
     }, () => {});
 
     return () => unsub();
-  }, [user.uid, isDemo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.uid, isDemo, isSbfSync]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -563,7 +746,9 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   };
 
   const handleClearChat = () => {
+    const clearedAt = Date.now();
     setMessagesByRoom((prev) => ({ ...prev, [currentRoomId]: [] }));
+    setClearedRooms((prev) => ({ ...prev, [currentRoomId]: clearedAt }));
     setShowChatInfo(false);
   };
 
@@ -651,13 +836,16 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
 
     // Handle Edit Mode
     if (editingMsg) {
+      const enc = await encryptMessage(currentRoomId, trimmed);
       updateLocalMessage(currentRoomId, editingMsg.id, (m) => ({
         ...m,
         text: trimmed,
         edited: true,
+        ciphertext: enc.ciphertext,
+        iv: enc.iv,
+        e2eeEngine: enc.engine,
       }));
-      if (!isDemo && !editingMsg.id.startsWith('local-')) {
-        const enc = await encryptMessage(currentRoomId, trimmed);
+      if (!isDemo && !isSbfSync) {
         updateDoc(doc(db, 'messages', editingMsg.id), {
           ciphertext: enc.ciphertext,
           iv: enc.iv,
@@ -698,8 +886,8 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     setShowEmojiPicker(false);
     setShowMentionPopup(false);
 
-    if (!isDemo && !(isAiChat && incognitoAI)) {
-      addDoc(collection(db, 'messages'), {
+    if (!isDemo && !isSbfSync && !(isAiChat && incognitoAI)) {
+      setDoc(doc(db, 'messages', msgId), {
         ciphertext: encrypted.ciphertext,
         iv: encrypted.iv,
         e2eeEngine: encrypted.engine,
@@ -757,7 +945,13 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       audioBase64: null,
       poll: null,
     }));
-    if (!isDemo && !msgId.startsWith('local-')) {
+    if (isSbfSync) {
+      if (msgId.startsWith('local-') || msgId.startsWith('voice-') || msgId.startsWith('pak-llm-') || msgId.startsWith('zara-voice-')) {
+        // The updated tombstone is persisted by the server sync effect.
+      } else {
+        deleteSbfMessage(msgId).catch(() => {});
+      }
+    } else if (!isDemo && !msgId.startsWith('local-')) {
       deleteDoc(doc(db, 'messages', msgId)).catch(() => {});
     }
   };
