@@ -21,10 +21,21 @@ const app = initializeApp(firebaseConfig);
 // Use localStorage/sessionStorage auth persistence only. The default IndexedDB
 // persistence can hang auth initialization inside iOS WKWebView (Capacitor),
 // leaving onAuthStateChanged silent and the app stuck on its loading screen.
-export const auth = initializeAuth(app, {
+// On native shells (iOS Capacitor / macOS Tauri WKWebView) the proactive
+// popup/redirect iframe initialization hangs in WKWebView, leaving auth state
+// unresolved. Native builds hide Google sign-in and only need persistence.
+const isNativeShell = typeof window !== 'undefined' && (
+    window.Capacitor?.isNativePlatform?.() ||
+    window.__TAURI_INTERNALS__ ||
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'tauri:' ||
+    window.location.protocol === 'ionic:'
+);
+const authConfig = {
     persistence: [browserLocalPersistence, browserSessionPersistence],
-    popupRedirectResolver: browserPopupRedirectResolver,
-});
+    ...(isNativeShell ? {} : { popupRedirectResolver: browserPopupRedirectResolver }),
+};
+export const auth = initializeAuth(app, authConfig);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
 // Analytics is intentionally not initialized: Ummah Sync does not ship
