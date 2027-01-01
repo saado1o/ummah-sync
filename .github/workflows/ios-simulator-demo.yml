@@ -182,6 +182,13 @@ jobs:
           - inputText: "As-salamu alaykum from the Ummah Sync App Review demo!"
           - pressKey: Enter
           - waitForAnimationToEnd:
+              timeout: 2500
+          - runFlow:
+              when:
+                visible: "Send message"
+              commands:
+                - tapOn: "Send message"
+          - waitForAnimationToEnd:
               timeout: 4000
           - extendedWaitUntil:
               visible: "As-salamu alaykum from the Ummah Sync App Review demo!"
