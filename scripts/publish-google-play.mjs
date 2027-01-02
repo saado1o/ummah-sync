@@ -99,19 +99,32 @@ async function uploadImage(imageType, file) {
 }
 
 // Clear + upload phone screenshots
+async function clearImages(imageType) {
+  const url = `${API}/applications/${PACKAGE}/edits/${editId}/listings/en-US/${imageType}`;
+  const res = await api(url);
+  if (res.status >= 300) return;
+  for (const image of res.json?.images || []) {
+    const del = await api(`${url}/${image.id}`, { method: 'DELETE' });
+    if (del.status >= 300) throw new Error(`Image delete failed for ${imageType} ${image.id} (${del.status}): ${del.text.slice(0, 400)}`);
+  }
+}
+
 const phoneShots = ['iphone-chats.png', 'iphone-conversation.png', 'iphone-ai.png', 'iphone-calls.png', 'iphone-settings.png'];
+await clearImages('phoneScreenshots');
 for (const name of phoneShots) {
   await uploadImage('phoneScreenshots', path.join(ROOT, 'store-assets/screenshots/iphone-6.7', name));
 }
-// Feature graphic and icon (clear first to avoid duplicates/limit)
+// Feature graphic and icon
 for (const [type, file] of [
   ['featureGraphic', path.join(ROOT, 'store-assets/feature-graphic-1024x500.png')],
   ['icon', path.join(ROOT, 'store-assets/icon-512.png')],
 ]) {
   if (!fs.existsSync(file)) { console.warn('Missing', file); continue; }
+  await clearImages(type);
   await uploadImage(type, file);
 }
-for (const [i, name] of ['ipad-conversation.png', 'ipad-ai.png'].entries()) {
+await clearImages('tenInchScreenshots');
+for (const name of ['ipad-conversation.png', 'ipad-ai.png']) {
   const file = path.join(ROOT, 'store-assets/screenshots/ipad-13', name);
   if (fs.existsSync(file)) await uploadImage('tenInchScreenshots', file);
 }
