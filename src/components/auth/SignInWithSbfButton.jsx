@@ -9,6 +9,7 @@ import { startSbfAuth } from '../../services/sbfAuth';
 export default function SignInWithSbfButton({
   variant = 'signin',
   next = '/app',
+  remember = true,
   disabled = false,
   onBeforeRedirect,
   className = '',
@@ -26,7 +27,7 @@ export default function SignInWithSbfButton({
         return;
       }
     }
-    startSbfAuth('signin', next);
+    startSbfAuth('signin', next, remember);
   };
 
   return (

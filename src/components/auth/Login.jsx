@@ -13,7 +13,47 @@ import {
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
 } from 'firebase/auth';
+
+const REMEMBER_PREF_KEY = 'ummah_sync_remember_pref_v1';
+
+function readRememberPref() {
+  if (typeof window === 'undefined') return { rememberMe: true, lastMethod: 'email', lastEmail: '', lastPhone: '' };
+  try {
+    const raw = localStorage.getItem(REMEMBER_PREF_KEY);
+    if (!raw) return { rememberMe: true, lastMethod: 'email', lastEmail: '', lastPhone: '' };
+    const parsed = JSON.parse(raw);
+    return {
+      rememberMe: parsed.rememberMe !== false,
+      lastMethod: ['sbf', 'email', 'phone', 'social'].includes(parsed.lastMethod) ? parsed.lastMethod : 'email',
+      lastEmail: typeof parsed.lastEmail === 'string' ? parsed.lastEmail.slice(0, 160) : '',
+      lastPhone: typeof parsed.lastPhone === 'string' ? parsed.lastPhone.slice(0, 32) : '',
+    };
+  } catch {
+    return { rememberMe: true, lastMethod: 'email', lastEmail: '', lastPhone: '' };
+  }
+}
+
+function saveRememberPref(pref) {
+  if (typeof window === 'undefined') return;
+  try {
+    // Store ONLY non-sensitive preference & login method hint — NEVER passwords or PINs
+    localStorage.setItem(
+      REMEMBER_PREF_KEY,
+      JSON.stringify({
+        rememberMe: Boolean(pref.rememberMe),
+        lastMethod: pref.lastMethod || 'email',
+        lastEmail: pref.rememberMe ? String(pref.lastEmail || '').slice(0, 160) : '',
+        lastPhone: pref.rememberMe ? String(pref.lastPhone || '').slice(0, 32) : '',
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function friendlyFirebaseError(err) {
   switch (err?.code) {
@@ -44,16 +84,32 @@ function friendlyFirebaseError(err) {
 }
 
 export default function Login({ onDemoLogin }) {
+  const initialPref = readRememberPref();
   const [errorBanner, setErrorBanner] = useState('');
-  const [authMethod, setAuthMethod] = useState('email'); // 'email' | 'phone'
+  const [rememberMe, setRememberMe] = useState(initialPref.rememberMe);
+  const [lastMethod, setLastMethod] = useState(initialPref.lastMethod);
+  const [authMethod, setAuthMethod] = useState(initialPref.lastMethod === 'phone' ? 'phone' : 'email'); // 'email' | 'phone'
   const [isRegistering, setIsRegistering] = useState(false);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialPref.lastEmail);
   const [password, setPassword] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(initialPref.lastPhone);
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
+
+  const applyRememberChange = (checked) => {
+    setRememberMe(checked);
+    saveRememberPref({ rememberMe: checked, lastMethod, lastEmail: email, lastPhone: phone });
+  };
+
+  const applyFirebasePersistence = async () => {
+    try {
+      await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
+    } catch {
+      // ignore if environment restricts persistence switching
+    }
+  };
 
   const isLocalHost =
     typeof window !== 'undefined' &&
@@ -110,6 +166,9 @@ export default function Login({ onDemoLogin }) {
     try {
       const ok = await verifyBotCheck();
       if (!ok) return;
+      await applyFirebasePersistence();
+      saveRememberPref({ rememberMe, lastMethod: 'email', lastEmail: normalizedEmail, lastPhone: phone });
+      setLastMethod('email');
       if (isRegistering) {
         await createUserWithEmailAndPassword(auth, normalizedEmail, password);
       } else {
@@ -138,6 +197,9 @@ export default function Login({ onDemoLogin }) {
     try {
       const ok = await verifyBotCheck();
       if (!ok) return;
+      await applyFirebasePersistence();
+      saveRememberPref({ rememberMe, lastMethod: 'phone', lastEmail: email, lastPhone: normalizedPhone });
+      setLastMethod('phone');
       if (isRegistering) {
         await createUserWithEmailAndPassword(auth, mappedEmail, cleanPin);
       } else {
@@ -159,6 +221,9 @@ export default function Login({ onDemoLogin }) {
       setSocialLoading(false);
       return;
     }
+    await applyFirebasePersistence();
+    saveRememberPref({ rememberMe, lastMethod: 'social', lastEmail: email, lastPhone: phone });
+    setLastMethod('social');
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
@@ -223,15 +288,33 @@ export default function Login({ onDemoLogin }) {
           <SignInWithSbfButton
             variant="signin"
             next="/app"
+            remember={rememberMe}
             onBeforeRedirect={() => {
               if (!isLocalHost && !turnstileToken) {
                 setErrorBanner('Please complete the quick security check below before signing in.');
                 return false;
               }
+              saveRememberPref({ rememberMe, lastMethod: 'sbf', lastEmail: email, lastPhone: phone });
+              setLastMethod('sbf');
               return true;
             }}
           />
         </div>
+
+        {/* Remember Me — applies across SBF Account, Email, Phone + PIN, and Quick Sign-In */}
+        <label className="sbf-remember-row" data-testid="remember-me-label">
+          <input
+            type="checkbox"
+            className="sbf-remember-checkbox"
+            data-testid="remember-me-checkbox"
+            checked={rememberMe}
+            onChange={(e) => applyRememberChange(e.target.checked)}
+          />
+          <span className="sbf-remember-text">
+            <strong>Remember me on this device</strong>
+            <small>Stay signed in automatically next time you open Ummah Sync.</small>
+          </span>
+        </label>
 
         <TurnstileWidget
           onVerify={(tok) => { setTurnstileToken(tok); setErrorBanner(''); }}

@@ -58,15 +58,16 @@ export async function fetchSbfSession() {
   }
 }
 
-export function buildSbfLoginHref(mode = 'signin', next = '/app') {
+export function buildSbfLoginHref(mode = 'signin', next = '/app', remember = true) {
   const safeMode = mode === 'signup' ? 'signup' : 'signin';
   const safeNext = typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
-  return `/api/auth/login?mode=${encodeURIComponent(safeMode)}&next=${encodeURIComponent(safeNext)}`;
+  const rem = remember ? '1' : '0';
+  return `/api/auth/login?mode=${encodeURIComponent(safeMode)}&next=${encodeURIComponent(safeNext)}&remember=${rem}`;
 }
 
-export function startSbfAuth(mode = 'signin', next = '/app') {
+export function startSbfAuth(mode = 'signin', next = '/app', remember = true) {
   if (typeof window === 'undefined') return;
-  const href = buildSbfLoginHref(mode, next);
+  const href = buildSbfLoginHref(mode, next, remember);
   window.location.assign(href);
 }
 

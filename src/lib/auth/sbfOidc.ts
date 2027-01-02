@@ -20,7 +20,7 @@ export const DEFAULT_SBF_SCOPES = 'openid profile email';
 export const TX_COOKIE_NAME = 'ummah_sbf_tx';
 export const SESSION_COOKIE_NAME = 'ummah_sbf_session';
 export const TX_MAX_AGE_SECONDS = 600; // 10 minutes
-export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days when Remember Me is enabled
 
 export interface SbfOidcConfig {
   issuer: string;
@@ -37,6 +37,7 @@ export interface SbfAuthTransaction {
   codeVerifier: string;
   mode: 'signin' | 'signup';
   next: string;
+  remember?: boolean;
   createdAt: number;
 }
 
@@ -112,7 +113,11 @@ export function sanitizeReturnPath(next?: string | null): string {
   return trimmed.slice(0, 200);
 }
 
-export function createAuthTransaction(mode: 'signin' | 'signup' = 'signin', next = '/app'): {
+export function createAuthTransaction(
+  mode: 'signin' | 'signup' = 'signin',
+  next = '/app',
+  remember = true
+): {
   tx: SbfAuthTransaction;
   codeChallenge: string;
 } {
@@ -123,6 +128,7 @@ export function createAuthTransaction(mode: 'signin' | 'signup' = 'signin', next
     codeVerifier,
     mode: mode === 'signup' ? 'signup' : 'signin',
     next: sanitizeReturnPath(next),
+    remember: Boolean(remember),
     createdAt: Date.now(),
   };
   return { tx, codeChallenge: computeS256Challenge(codeVerifier) };

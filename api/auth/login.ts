@@ -26,6 +26,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const url = new URL(req.url || '/api/auth/login', 'https://ummah-sync.space');
   const mode = url.searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
   const nextPath = url.searchParams.get('next') || '/app';
+  const remember = url.searchParams.get('remember') !== '0';
   const config = getSbfOidcConfig();
 
   if (!isSbfOidcConfigured(config)) {
@@ -35,7 +36,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return;
   }
 
-  const { tx, codeChallenge } = createAuthTransaction(mode, nextPath);
+  const { tx, codeChallenge } = createAuthTransaction(mode, nextPath, remember);
   const signedTx = signCookiePayload(tx, config.sessionSecret);
   const authUrl = buildAuthorizationUrl(config, tx, codeChallenge);
 

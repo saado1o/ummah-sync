@@ -6356,3 +6356,57 @@ canvas {
     font-weight: 700;
   }
 }
+
+
+/* ==========================================================================
+   REMEMBER ME CHECKMARK CONTROL (APPLIES ACROSS ALL SIGN-IN METHODS)
+   ========================================================================== */
+.sbf-remember-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  cursor: pointer;
+  user-select: none;
+}
+
+[data-theme='dark'] .sbf-remember-row {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.sbf-remember-checkbox {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: #059669;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sbf-remember-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.sbf-remember-text strong {
+  font-size: 0.86rem;
+  color: #022c22;
+}
+
+[data-theme='dark'] .sbf-remember-text strong {
+  color: #ecfdf5;
+}
+
+.sbf-remember-text small {
+  font-size: 0.76rem;
+  color: #065f46;
+}
+
+[data-theme='dark'] .sbf-remember-text small {
+  color: #a7f3d0;
+}

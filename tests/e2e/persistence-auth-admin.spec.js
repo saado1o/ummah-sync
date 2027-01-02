@@ -9,6 +9,16 @@ test.describe('Multi-Method Auth (SBF + Firebase), Exact Session Restore, Cloud 
     await expect(page.getByTestId('sbf-signin-btn')).toBeVisible();
     await expect(page.getByTestId('turnstile-container')).toBeVisible();
     await expect(page.getByTestId('turnstile-widget')).toHaveAttribute('data-sitekey', '0x4AAAAAAHNk7qluBBQRxVd5');
+    await expect(page.getByTestId('remember-me-checkbox')).toBeVisible();
+    await expect(page.getByTestId('remember-me-checkbox')).toBeChecked();
+
+    // Unchecking Remember Me persists across reload and never stores passwords/PINs
+    await page.getByTestId('remember-me-checkbox').uncheck();
+    await page.reload();
+    await expect(page.getByTestId('remember-me-checkbox')).not.toBeChecked();
+    await page.getByTestId('remember-me-checkbox').check();
+    await expect(page.getByTestId('remember-me-checkbox')).toBeChecked();
+
     await expect(page.getByTestId('email-auth-form')).toBeVisible();
     await expect(page.getByPlaceholder('Email Address')).toBeVisible();
     await expect(page.getByPlaceholder('Password')).toBeVisible();

@@ -104,10 +104,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     };
 
     const signedSession = signCookiePayload(session, config.sessionSecret);
+    const rememberSession = check.tx.remember !== false;
     res.setHeader('Set-Cookie', [
       serializeCookie(TX_COOKIE_NAME, '', { maxAge: 0, httpOnly: true, secure, sameSite: 'Lax', path: '/' }),
       serializeCookie(SESSION_COOKIE_NAME, signedSession, {
-        maxAge: SESSION_MAX_AGE_SECONDS,
+        ...(rememberSession ? { maxAge: SESSION_MAX_AGE_SECONDS } : {}),
         httpOnly: true,
         secure,
         sameSite: 'Lax',
