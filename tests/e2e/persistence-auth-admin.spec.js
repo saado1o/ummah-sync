@@ -7,6 +7,8 @@ test.describe('Multi-Method Auth (SBF + Firebase), Exact Session Restore, Cloud 
 
     await page.goto('/app');
     await expect(page.getByTestId('sbf-signin-btn')).toBeVisible();
+    await expect(page.getByTestId('turnstile-container')).toBeVisible();
+    await expect(page.getByTestId('turnstile-widget')).toHaveAttribute('data-sitekey', '0x4AAAAAAHNk7qluBBQRxVd5');
     await expect(page.getByTestId('email-auth-form')).toBeVisible();
     await expect(page.getByPlaceholder('Email Address')).toBeVisible();
     await expect(page.getByPlaceholder('Password')).toBeVisible();

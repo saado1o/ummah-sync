@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ShieldCheck, Sparkles, AlertCircle, Lock, Mail, Phone } from 'lucide-react';
 import BrandLogo from '../BrandLogo';
 import SignInWithSbfButton from './SignInWithSbfButton';
+import TurnstileWidget from './TurnstileWidget';
 import { friendlySbfAuthError } from '../../services/sbfAuth';
 import { auth } from '../../firebase';
 import {
@@ -52,6 +53,36 @@ export default function Login({ onDemoLogin }) {
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  const verifyBotCheck = async () => {
+    if (isLocalHost) return true;
+    if (!turnstileToken) {
+      setErrorBanner('Please complete the quick security check below before signing in.');
+      return false;
+    }
+    try {
+      const res = await fetch('/api/auth/verify-turnstile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: turnstileToken }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.verified) {
+        setTurnstileToken('');
+        setErrorBanner(data.error || 'Security check expired or failed. Please verify again.');
+        return false;
+      }
+      return true;
+    } catch {
+      setErrorBanner('Could not reach the security check service. Please try again.');
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -77,6 +108,8 @@ export default function Login({ onDemoLogin }) {
     setErrorBanner('');
     setLoading(true);
     try {
+      const ok = await verifyBotCheck();
+      if (!ok) return;
       if (isRegistering) {
         await createUserWithEmailAndPassword(auth, normalizedEmail, password);
       } else {
@@ -103,6 +136,8 @@ export default function Login({ onDemoLogin }) {
     setErrorBanner('');
     setLoading(true);
     try {
+      const ok = await verifyBotCheck();
+      if (!ok) return;
       if (isRegistering) {
         await createUserWithEmailAndPassword(auth, mappedEmail, cleanPin);
       } else {
@@ -119,6 +154,11 @@ export default function Login({ onDemoLogin }) {
     if (loading || socialLoading) return;
     setErrorBanner('');
     setSocialLoading(true);
+    const ok = await verifyBotCheck();
+    if (!ok) {
+      setSocialLoading(false);
+      return;
+    }
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
@@ -180,8 +220,24 @@ export default function Login({ onDemoLogin }) {
 
         {/* Primary: Sign in with SBF Account (unified sign-in & sign-up) */}
         <div className="sbf-auth-actions">
-          <SignInWithSbfButton variant="signin" next="/app" />
+          <SignInWithSbfButton
+            variant="signin"
+            next="/app"
+            onBeforeRedirect={() => {
+              if (!isLocalHost && !turnstileToken) {
+                setErrorBanner('Please complete the quick security check below before signing in.');
+                return false;
+              }
+              return true;
+            }}
+          />
         </div>
+
+        <TurnstileWidget
+          onVerify={(tok) => { setTurnstileToken(tok); setErrorBanner(''); }}
+          onExpire={() => setTurnstileToken('')}
+          onError={() => setTurnstileToken('')}
+        />
 
         <div className="sbf-auth-divider" aria-hidden="true">
           <span>or sign in directly</span>

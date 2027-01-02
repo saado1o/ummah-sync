@@ -6219,3 +6219,140 @@ canvas {
   border-color: #059669;
   background: #f8fafc;
 }
+
+
+/* ==========================================================================
+   CLOUDFLARE TURNSTILE BOT PROTECTION WRAPPER
+   ========================================================================== */
+.sbf-turnstile-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+[data-theme='dark'] .sbf-turnstile-wrap {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.sbf-turnstile-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #065f46;
+}
+
+[data-theme='dark'] .sbf-turnstile-label {
+  color: #6ee7b7;
+}
+
+.sbf-turnstile-box {
+  min-height: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   2026 APP STORE (iOS LIQUID GLASS & ANDROID MATERIAL 3) MESSAGING POLISH
+   Preserving Pak-LLM Sovereign Emerald (#022c22/#059669/#10b981) + Royal Gold (#fbbf24)
+   ========================================================================== */
+.sidebar-header,
+.chat-header {
+  backdrop-filter: blur(18px) saturate(1.55);
+  -webkit-backdrop-filter: blur(18px) saturate(1.55);
+  border-bottom: 1px solid rgba(2, 44, 34, 0.08);
+}
+
+[data-theme='dark'] .sidebar-header,
+[data-theme='dark'] .chat-header {
+  border-bottom-color: rgba(16, 185, 129, 0.16);
+}
+
+.search-box {
+  border-radius: 999px !important;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.search-box:focus-within {
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.16);
+}
+
+.folder-pill {
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.folder-pill.active {
+  background: linear-gradient(135deg, #065f46 0%, #059669 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(5, 150, 105, 0.25);
+}
+
+.contact-item {
+  border-radius: 14px;
+  margin: 2px 8px;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.contact-item.active {
+  background: rgba(5, 150, 105, 0.13);
+}
+
+[data-theme='dark'] .contact-item.active {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.message-bubble {
+  border-radius: 18px;
+  box-shadow: 0 1px 3px rgba(2, 44, 34, 0.08);
+}
+
+.message-bubble.sent {
+  border-bottom-right-radius: 6px;
+}
+
+.message-bubble.received {
+  border-bottom-left-radius: 6px;
+}
+
+.input-container {
+  border-radius: 26px;
+  padding: 6px 10px;
+  box-shadow: 0 4px 16px rgba(2, 44, 34, 0.07);
+}
+
+.send-btn {
+  border-radius: 50%;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.send-btn:hover {
+  transform: scale(1.04);
+}
+
+@media (max-width: 768px) {
+  .sidebar-tabs {
+    backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(2, 44, 34, 0.1);
+  }
+
+  .sidebar-tab.active {
+    color: #059669;
+    font-weight: 700;
+  }
+}
