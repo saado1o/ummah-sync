@@ -16,10 +16,10 @@ const Navbar = () => {
 
   const navLinks = [
     { name: 'Features', path: '/features' },
+    { name: 'Business & Pricing', path: '/checkout' },
     { name: 'Privacy & Safety', path: '/security' },
     { name: 'Download', path: '/download' },
     { name: 'Help & FAQ', path: '/faq' },
-    { name: 'How It Works', path: '/tech' },
     { name: 'Legal', path: '/legal' },
     { name: 'Contact', path: '/contact' },
   ];

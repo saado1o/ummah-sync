@@ -118,6 +118,7 @@ const Footer = () => {
             <h4>Explore</h4>
             <Link to="/">Home</Link>
             <Link to="/features">Features</Link>
+            <Link to="/checkout">Business &amp; Pricing</Link>
             <Link to="/security">Privacy &amp; Safety</Link>
             <Link to="/tech">How It Works</Link>
             <Link to="/app">Open Web App</Link>
@@ -142,6 +143,8 @@ const Footer = () => {
             <Link to="/legal/cookies">Cookie Policy</Link>
             <Link to="/legal/acceptable-use">Acceptable Use</Link>
             <Link to="/legal/ai-policy">Pak-LLM AI Policy</Link>
+            <Link to="/legal/payment-terms">Payment &amp; Billing Terms</Link>
+            <Link to="/legal/refund-policy">Refund &amp; Cancellation Policy</Link>
             <Link to="/legal/intellectual-property">IP &amp; DMCA</Link>
             <Link to="/legal/law-enforcement">Law Enforcement</Link>
           </div>

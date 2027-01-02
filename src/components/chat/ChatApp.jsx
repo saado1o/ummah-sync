@@ -2318,12 +2318,21 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           <Sparkles size={22} />
         </div>
         <div
-          className="toolbar-icon"
+          className={`toolbar-icon ${showModal === 'starred' ? 'active' : ''}`}
           data-testid="starred-messages-btn"
           onClick={() => setShowModal('starred')}
           title="Starred Messages"
         >
           <Star size={20} />
+        </div>
+        <div
+          className={`toolbar-icon ${showBusinessSuite ? 'active' : ''}`}
+          data-testid="rail-business-suite-btn"
+          onClick={() => setShowBusinessSuite(true)}
+          title="Business & Organization Suite + Pak-LLM AI Agent"
+          style={{ color: '#34d399' }}
+        >
+          <Briefcase size={20} />
         </div>
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {appLockCfg.enabled && (
@@ -2427,11 +2436,12 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             <button
               type="button"
               data-testid="open-business-suite-btn"
-              className="icon-btn"
-              title="Business & Organization Suite (Catalog, Quick Replies, Labels, Broadcasts)"
+              className="biz-header-pill"
+              title="Business & Organization Suite — AI Customer Agent, Catalog, Quick Replies & Broadcasts"
               onClick={() => setShowBusinessSuite(true)}
             >
-              <Briefcase size={19} />
+              <Briefcase size={15} />
+              <span>Business</span>
             </button>
             <button
               type="button"
@@ -3452,20 +3462,70 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
 
       {/* STARRED MESSAGES MODAL */}
       {showModal === 'starred' && (
-        <div className="modal-overlay" onClick={() => setShowModal(null)}>
-          <div className="modal-sheet" data-testid="starred-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Starred Messages ({allStarredMessages.length})</h3>
-              <X size={20} style={{ cursor: 'pointer', marginLeft: 'auto' }} onClick={() => setShowModal(null)} />
+        <div className="modal-overlay" data-testid="starred-modal-overlay" onClick={() => setShowModal(null)}>
+          <div className="modal-sheet starred-sheet" data-testid="starred-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header feature-modal-header">
+              <span className="feature-modal-icon" style={{ background: 'rgba(251, 191, 36, 0.16)', color: '#fbbf24' }}>
+                <Star size={19} />
+              </span>
+              <div style={{ flex: 1 }}>
+                <h3>Starred Messages ({allStarredMessages.length})</h3>
+                <p className="feature-modal-sub">Important messages you saved across your chats.</p>
+              </div>
+              <button
+                type="button"
+                className="feature-close-btn"
+                data-testid="close-starred-modal-btn"
+                aria-label="Close Starred Messages"
+                onClick={() => setShowModal(null)}
+              >
+                <X size={20} />
+              </button>
             </div>
-            <div className="modal-body">
+            <div className="modal-body starred-modal-body">
               {allStarredMessages.length === 0 ? (
-                <p style={{ fontSize: '0.86rem', color: 'var(--wa-text-sub)' }}>Tap the star icon on any message to save it here.</p>
+                <div className="starred-empty-state">
+                  <Star size={32} style={{ color: '#fbbf24', opacity: 0.75 }} />
+                  <strong>No starred messages yet</strong>
+                  <p>Tap the star icon on any message to save it here for quick access.</p>
+                </div>
               ) : (
                 allStarredMessages.map((m) => (
-                  <div key={m.id} style={{ padding: '8px 10px', borderRadius: 10, border: '1px solid var(--wa-border)' }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#059669' }}>{m.senderEmail}</div>
-                    <div style={{ fontSize: '0.88rem' }}>{m.text}</div>
+                  <div key={m.id} className="starred-msg-card" data-testid={`starred-item-${m.id}`}>
+                    <div className="starred-msg-top">
+                      <span className="starred-msg-sender">{m.senderEmail || m.sender || 'Contact'}</span>
+                      <span className="starred-msg-room">{m.room}</span>
+                    </div>
+                    <div className="starred-msg-text">{m.text || m.fileName || 'Media message'}</div>
+                    <div className="starred-msg-actions">
+                      <button
+                        type="button"
+                        className="starred-action-btn"
+                        onClick={() => {
+                          if (m.room) {
+                            setActiveChatId(m.room);
+                            setMobileChatOpen(true);
+                          }
+                          setShowModal(null);
+                        }}
+                      >
+                        Open Chat
+                      </button>
+                      <button
+                        type="button"
+                        className="starred-action-btn danger"
+                        data-testid={`unstar-item-${m.id}`}
+                        onClick={() => {
+                          setStarredIds((prev) => {
+                            const next = { ...prev };
+                            delete next[m.id];
+                            return next;
+                          });
+                        }}
+                      >
+                        Remove Star
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -3486,7 +3546,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       )}
 
       {/* MODALS */}
-      {showModal && (
+      {showModal && showModal !== 'starred' && (
         <div className="modal-overlay" onClick={() => setShowModal(null)}>
           <div
             className={`modal-sheet ${

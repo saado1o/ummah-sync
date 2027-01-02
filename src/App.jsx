@@ -20,6 +20,9 @@ import AcceptableUse from './pages/legal/AcceptableUse';
 import AiPolicy from './pages/legal/AiPolicy';
 import IntellectualProperty from './pages/legal/IntellectualProperty';
 import LawEnforcement from './pages/legal/LawEnforcement';
+import PaymentTerms from './pages/legal/PaymentTerms';
+import RefundPolicy from './pages/legal/RefundPolicy';
+import Checkout from './pages/Checkout';
 import DataDeletion from './pages/DataDeletion';
 import { ChannelsDirectory, ChannelPreviewPage, DirectChatLinkPage } from './pages/PublicChannelPreview';
 import Login from './components/auth/Login';
@@ -157,6 +160,10 @@ function App() {
         <Route path="/legal/ai-policy" element={<AiPolicy />} />
         <Route path="/legal/intellectual-property" element={<IntellectualProperty />} />
         <Route path="/legal/law-enforcement" element={<LawEnforcement />} />
+        <Route path="/legal/payment-terms" element={<PaymentTerms />} />
+        <Route path="/legal/refund-policy" element={<RefundPolicy />} />
+        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/pricing" element={<Checkout />} />
         <Route path="/data-deletion" element={<DataDeletion />} />
         <Route path="/channels" element={<ChannelsDirectory />} />
         <Route path="/c/:slug" element={<ChannelPreviewPage />} />

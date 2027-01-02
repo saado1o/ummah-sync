@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Briefcase, ShoppingBag, Zap, Tag, Radio, QrCode, X,
-  Plus, Trash2, Send, Copy, CheckCircle2, Clock,
+  Plus, Trash2, Send, Copy, CheckCircle2, Clock, Bot, Sparkles, CreditCard, BookOpen,
 } from 'lucide-react';
+import { streamPakLlmChat } from '../../services/pakLlm';
 
 export default function BusinessSuiteModal({
   open,
@@ -15,7 +17,7 @@ export default function BusinessSuiteModal({
   onSendCatalogItem,
   onSendBroadcast,
 }) {
-  const [tab, setTab] = useState('profile'); // profile | catalog | replies | labels | broadcast
+  const [tab, setTab] = useState('aiAgent'); // aiAgent | profile | catalog | replies | labels | broadcast
   const [newItem, setNewItem] = useState({ title: '', price: '', currency: 'PKR', description: '' });
   const [newQr, setNewQr] = useState({ shortcut: '', text: '' });
   const [newLabelName, setNewLabelName] = useState('');
@@ -25,10 +27,105 @@ export default function BusinessSuiteModal({
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [feedback, setFeedback] = useState('');
 
+  // Pak-LLM Business AI Agent Trainer & Live Sandbox state
+  const [newKb, setNewKb] = useState({ title: '', content: '' });
+  const [testInput, setTestInput] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
+  const [testMessages, setTestMessages] = useState([]);
+
   if (!open) return null;
 
   const bp = state.businessProfile;
+  const agent = state.aiAgent || {
+    enabled: true,
+    agentName: 'SBF Business AI Agent',
+    tone: 'friendly',
+    welcomeMessage: 'As-salamu alaykum! How can our business help you today?',
+    instructions: 'Answer customer questions politely using our business profile, catalog, and knowledge base.',
+    includeCatalog: true,
+    autoAnswerInChats: true,
+    handoffKeyword: 'human',
+    knowledgeBase: [],
+  };
   const shareUrl = `https://ummah-sync.space/chat/${encodeURIComponent(userHandle || 'sbf-desk')}?text=${encodeURIComponent('As-salamu alaykum! I would like to inquire.')}`;
+
+  const updateAgent = (patch) => {
+    setState((prev) => ({
+      ...prev,
+      aiAgent: { ...(prev.aiAgent || agent), ...patch },
+    }));
+  };
+
+  const handleAddKb = (e) => {
+    e.preventDefault();
+    if (!newKb.title.trim() || !newKb.content.trim()) return;
+    const entry = { id: `kb-${Date.now()}`, title: newKb.title.trim(), content: newKb.content.trim() };
+    updateAgent({ knowledgeBase: [entry, ...(agent.knowledgeBase || [])] });
+    setNewKb({ title: '', content: '' });
+    setFeedback(`Added "${entry.title}" to your Pak-LLM AI Agent knowledge base.`);
+  };
+
+  const handleTestAgent = async (queryOverride) => {
+    const q = (typeof queryOverride === 'string' ? queryOverride : testInput).trim();
+    if (!q || testBusy) return;
+    setTestInput('');
+    const userMsg = { id: `u-${Date.now()}`, role: 'user', text: q };
+    setTestMessages((prev) => [...prev, userMsg]);
+    setTestBusy(true);
+
+    const catalogText = agent.includeCatalog && state.catalog?.length
+      ? state.catalog.map((c) => `- ${c.title}: ${c.currency} ${c.price} (${c.description})`).join('\n')
+      : 'No catalog items shared.';
+    const kbText = (agent.knowledgeBase || [])
+      .map((k) => `[${k.title}]: ${k.content}`)
+      .join('\n');
+
+    const systemPrompt = [
+      `You are "${agent.agentName}", the official Pak-LLM Business Customer Support AI Agent for "${bp.name}" (${bp.category}).`,
+      `Business Hours: ${bp.hours}. Location: ${bp.address}. Website: ${bp.website}.`,
+      `Response Tone: ${agent.tone}.`,
+      `Custom Business Guidelines: ${agent.instructions}`,
+      `Catalog:\n${catalogText}`,
+      `Trained Knowledge Base:\n${kbText || 'None provided.'}`,
+      `Answer the customer clearly, concisely, and accurately based only on the business information above.`,
+    ].join('\n\n');
+
+    const botMsgId = `b-${Date.now() + 1}`;
+    setTestMessages((prev) => [...prev, { id: botMsgId, role: 'assistant', text: '' }]);
+
+    try {
+      let fullReply = '';
+      await streamPakLlmChat({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: q },
+        ],
+        incognito: false,
+        onToken: (tok) => {
+          fullReply += tok;
+          setTestMessages((prev) =>
+            prev.map((m) => (m.id === botMsgId ? { ...m, text: fullReply } : m))
+          );
+        },
+      });
+      if (!fullReply.trim()) {
+        // Grounded local fallback if API returned empty
+        const fallback = `As-salamu alaykum! Thank you for contacting **${bp.name}**. Our hours are ${bp.hours}. ${
+          (agent.knowledgeBase || [])[0]?.content || 'Please let us know how we can assist you further!'
+        }`;
+        setTestMessages((prev) =>
+          prev.map((m) => (m.id === botMsgId ? { ...m, text: fallback } : m))
+        );
+      }
+    } catch {
+      const fallback = `As-salamu alaykum! Thank you for messaging **${bp.name}**. Our hours are ${bp.hours}. A team member will be happy to assist you!`;
+      setTestMessages((prev) =>
+        prev.map((m) => (m.id === botMsgId ? { ...m, text: fallback } : m))
+      );
+    } finally {
+      setTestBusy(false);
+    }
+  };
 
   const handleAddCatalogItem = (e) => {
     e.preventDefault();
@@ -103,8 +200,16 @@ export default function BusinessSuiteModal({
           <span className="settings-header-icon"><Briefcase size={19} /></span>
           <div style={{ flex: 1 }}>
             <h3>Business &amp; Organization Suite</h3>
-            <p className="feature-modal-sub">Catalog, Quick Replies (/), Auto-Replies, CRM Labels &amp; Broadcasts</p>
+            <p className="feature-modal-sub">Pak-LLM AI Customer Agent, Catalog, Quick Replies (/), Labels &amp; Broadcasts</p>
           </div>
+          <Link
+            to="/checkout"
+            className="biz-upgrade-chip"
+            data-testid="biz-suite-checkout-link"
+            onClick={onClose}
+          >
+            <CreditCard size={14} /> Plans &amp; Swich Billing
+          </Link>
           <button type="button" className="feature-close-btn" aria-label="Close Business Suite" onClick={onClose}>
             <X size={20} />
           </button>
@@ -112,6 +217,7 @@ export default function BusinessSuiteModal({
 
         <div className="settings-tabs" role="tablist">
           {[
+            ['aiAgent', 'AI Customer Agent', Bot],
             ['profile', 'Profile & Auto-Reply', Briefcase],
             ['catalog', 'Catalog', ShoppingBag],
             ['replies', 'Quick Replies', Zap],
@@ -136,6 +242,210 @@ export default function BusinessSuiteModal({
           {feedback && (
             <div className="superset-feedback" role="status" data-testid="biz-feedback">
               <CheckCircle2 size={15} /> <span>{feedback}</span>
+            </div>
+          )}
+
+          {/* TAB 0: PAK-LLM BUSINESS AI CUSTOMER SUPPORT AGENT */}
+          {tab === 'aiAgent' && (
+            <div className="ai-agent-grid" data-testid="biz-panel-ai-agent">
+              <div className="superset-stack">
+                <div className="superset-card">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Sparkles size={15} style={{ color: '#10b981' }} /> Pak-LLM Business AI Agent
+                    </strong>
+                    <span className="biz-plan-badge">Business Pro • Swich Ready</span>
+                  </div>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--wa-text-sub)', margin: 0 }}>
+                    Train your own 24/7 customer support assistant powered by <strong>Pak-LLM AI</strong>. It answers
+                    customer questions using your business profile, catalog, and FAQ knowledge base.
+                  </p>
+                  <label className="superset-check">
+                    <input
+                      type="checkbox"
+                      data-testid="ai-agent-enabled-toggle"
+                      checked={Boolean(agent.enabled)}
+                      onChange={(e) => updateAgent({ enabled: e.target.checked })}
+                    />
+                    <strong>Enable automated AI replies for customer inquiries</strong>
+                  </label>
+                  <label className="superset-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(agent.includeCatalog)}
+                      onChange={(e) => updateAgent({ includeCatalog: e.target.checked })}
+                    />
+                    <span>Auto-sync Product Catalog ({state.catalog.length} items) into AI knowledge</span>
+                  </label>
+                </div>
+
+                <div className="superset-card">
+                  <strong>Agent Identity &amp; Training Guidelines</strong>
+                  <input
+                    aria-label="AI Agent Name"
+                    data-testid="ai-agent-name-input"
+                    className="modal-input"
+                    placeholder="Agent Name (e.g. Noor Support Assistant)"
+                    value={agent.agentName}
+                    onChange={(e) => updateAgent({ agentName: e.target.value })}
+                  />
+                  <select
+                    aria-label="AI Agent Tone"
+                    className="modal-input"
+                    value={agent.tone}
+                    onChange={(e) => updateAgent({ tone: e.target.value })}
+                  >
+                    <option value="friendly">Friendly &amp; Helpful (Recommended)</option>
+                    <option value="formal">Formal &amp; Corporate</option>
+                    <option value="concise">Short &amp; Direct</option>
+                    <option value="bilingual">Bilingual (English + Urdu)</option>
+                  </select>
+                  <textarea
+                    aria-label="AI Agent Instructions"
+                    data-testid="ai-agent-instructions-input"
+                    className="modal-input"
+                    rows={3}
+                    placeholder="Tell Pak-LLM AI how to greet customers, answer questions, and when to hand off to a human..."
+                    value={agent.instructions}
+                    onChange={(e) => updateAgent({ instructions: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className="modal-btn"
+                    data-testid="ai-agent-save-btn"
+                    onClick={() => setFeedback('Saved Pak-LLM Business AI Agent settings & training.')}
+                  >
+                    Save AI Agent Training
+                  </button>
+                </div>
+
+                <form onSubmit={handleAddKb} className="superset-card">
+                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <BookOpen size={14} /> Train Knowledge Base (FAQs &amp; Policies)
+                  </strong>
+                  <input
+                    aria-label="FAQ topic title"
+                    data-testid="ai-kb-title-input"
+                    className="modal-input"
+                    placeholder="Topic (e.g. Delivery Time, Return Policy, Consultation Fee)"
+                    value={newKb.title}
+                    onChange={(e) => setNewKb((p) => ({ ...p, title: e.target.value }))}
+                  />
+                  <textarea
+                    aria-label="FAQ training answer"
+                    data-testid="ai-kb-content-input"
+                    className="modal-input"
+                    rows={2}
+                    placeholder="Exact answer or policy your AI Agent should share with customers..."
+                    value={newKb.content}
+                    onChange={(e) => setNewKb((p) => ({ ...p, content: e.target.value }))}
+                  />
+                  <button type="submit" className="modal-btn" data-testid="ai-kb-add-btn">
+                    <Plus size={14} /> Add Training Snippet
+                  </button>
+                </form>
+
+                <div className="superset-list">
+                  {(agent.knowledgeBase || []).map((k) => (
+                    <div key={k.id} className="superset-item-card">
+                      <div style={{ flex: 1 }}>
+                        <strong>{k.title}</strong>
+                        <p>{k.content}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-danger-sm"
+                        aria-label={`Remove ${k.title}`}
+                        onClick={() =>
+                          updateAgent({
+                            knowledgeBase: (agent.knowledgeBase || []).filter((x) => x.id !== k.id),
+                          })
+                        }
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* LIVE TEST SANDBOX */}
+              <div className="ai-agent-sandbox" data-testid="ai-agent-sandbox">
+                <div className="ai-sandbox-header">
+                  <div>
+                    <strong>Test Your AI Agent Live</strong>
+                    <span>Simulates a real customer chat powered by Pak-LLM AI</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="starred-action-btn"
+                    onClick={() => setTestMessages([])}
+                  >
+                    Clear
+                  </button>
+                </div>
+
+                <div className="ai-sandbox-prompts">
+                  {[
+                    'What are your working hours?',
+                    'What services and prices are in your catalog?',
+                    'How can I pay for an order?',
+                  ].map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      className="ai-sample-chip"
+                      onClick={() => handleTestAgent(sample)}
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="ai-sandbox-messages" data-testid="ai-sandbox-messages">
+                  <div className="ai-sandbox-msg assistant">
+                    <strong>{agent.agentName}</strong>
+                    <p>{agent.welcomeMessage}</p>
+                  </div>
+                  {testMessages.map((m) => (
+                    <div key={m.id} className={`ai-sandbox-msg ${m.role}`}>
+                      <strong>{m.role === 'user' ? 'Test Customer' : agent.agentName}</strong>
+                      <p>{m.text || (testBusy ? 'Thinking with Pak-LLM AI…' : '')}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  className="ai-sandbox-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleTestAgent();
+                  }}
+                >
+                  <input
+                    aria-label="Test customer message"
+                    data-testid="ai-sandbox-input"
+                    className="modal-input"
+                    placeholder="Ask a test customer question..."
+                    value={testInput}
+                    onChange={(e) => setTestInput(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="modal-btn"
+                    data-testid="ai-sandbox-send-btn"
+                    disabled={testBusy}
+                    style={{ width: 'auto', padding: '0 14px' }}
+                  >
+                    <Send size={14} /> {testBusy ? 'Testing…' : 'Test'}
+                  </button>
+                </form>
+
+                <div className="ai-sandbox-billing-note">
+                  <span>Business Suite + Pak-LLM AI Agent starts at <strong>PKR 1,499/mo</strong> via Swich.</span>
+                  <Link to="/checkout" onClick={onClose}>View Plans &amp; Checkout →</Link>
+                </div>
+              </div>
             </div>
           )}
 

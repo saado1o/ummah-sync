@@ -10,6 +10,8 @@ import {
   Landmark,
   ArrowRight,
   Lock,
+  CreditCard,
+  RotateCcw,
 } from 'lucide-react';
 import LegalLayout from './LegalLayout';
 
@@ -62,6 +64,20 @@ const POLICIES = [
     icon: Landmark,
     summary:
       'How SBF Consultancy (Pvt.) Ltd. evaluates legally binding judicial requests, what E2EE makes technically impossible to disclose, and user notification commitments.',
+  },
+  {
+    title: 'Payment & Billing Terms',
+    path: '/legal/payment-terms',
+    icon: CreditCard,
+    summary:
+      'Transparent billing terms for paid Business Suite & Pak-LLM Business AI Agent plans processed via Swich Payment Gateway by SBF Consultancy (Pvt.) Ltd.',
+  },
+  {
+    title: 'Refund & Cancellation Policy',
+    path: '/legal/refund-policy',
+    icon: RotateCcw,
+    summary:
+      'Anytime cancellation, 7-day first-time satisfaction refund, duplicate-charge protection, and Swich reversal timelines.',
   },
   {
     title: 'Security & Encryption Architecture',

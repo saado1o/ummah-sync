@@ -54,6 +54,32 @@ export const DEFAULT_SUPERSET_STATE = {
     awayEnabled: false,
     awayText: 'As-salamu alaykum! We are currently away and will reply as soon as we return.',
   },
+  aiAgent: {
+    enabled: true,
+    agentName: 'SBF Business AI Agent',
+    model: 'pak-llm-v3-ummah',
+    tone: 'friendly', // friendly | formal | concise | bilingual
+    welcomeMessage:
+      'As-salamu alaykum! I am your Pak-LLM Business Support Agent. Ask me about our services, pricing, hours, or orders.',
+    instructions:
+      'Answer customer inquiries accurately and politely using our business profile, product catalog, and knowledge base. Never make up prices or policies. If a customer asks for a human representative, acknowledge warmly and escalate.',
+    includeCatalog: true,
+    autoAnswerInChats: true,
+    handoffKeyword: 'human',
+    knowledgeBase: [
+      {
+        id: 'kb-hours',
+        title: 'Working Hours & Support SLA',
+        content: 'We are open Monday to Saturday, 9:00 AM – 6:00 PM PKT. Messages are answered within minutes by our Pak-LLM AI Agent and escalated to a team member when needed.',
+      },
+      {
+        id: 'kb-payments',
+        title: 'Accepted Payments (Swich)',
+        content: 'We accept secure digital payments via Swich including Visa/Mastercard, RAAST instant bank transfers, JazzCash, and Easypaisa.',
+      },
+    ],
+  },
+  subscriptionPlan: 'starter_trial', // free | starter | pro_ai | enterprise
   catalog: DEFAULT_CATALOG,
   quickReplies: DEFAULT_QUICK_REPLIES,
   labels: DEFAULT_LABELS,
@@ -79,6 +105,13 @@ export function loadSupersetState(uid) {
       ...DEFAULT_SUPERSET_STATE,
       ...parsed,
       businessProfile: { ...DEFAULT_SUPERSET_STATE.businessProfile, ...(parsed.businessProfile || {}) },
+      aiAgent: {
+        ...DEFAULT_SUPERSET_STATE.aiAgent,
+        ...(parsed.aiAgent || {}),
+        knowledgeBase: Array.isArray(parsed.aiAgent?.knowledgeBase)
+          ? parsed.aiAgent.knowledgeBase
+          : DEFAULT_SUPERSET_STATE.aiAgent.knowledgeBase,
+      },
       catalog: Array.isArray(parsed.catalog) ? parsed.catalog : DEFAULT_CATALOG,
       quickReplies: Array.isArray(parsed.quickReplies) ? parsed.quickReplies : DEFAULT_QUICK_REPLIES,
       labels: Array.isArray(parsed.labels) ? parsed.labels : DEFAULT_LABELS,
