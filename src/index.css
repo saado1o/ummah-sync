@@ -6100,3 +6100,122 @@ canvas {
   background: rgba(16, 185, 129, 0.12);
   border-color: rgba(16, 185, 129, 0.22);
 }
+
+
+/* Direct Email / Phone + PIN & Quick Sign-In Controls on Unified Auth Card */
+.sbf-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.sbf-auth-divider::before,
+.sbf-auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e8f0;
+}
+
+.sbf-method-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  background: #f1f5f9;
+  padding: 0.3rem;
+  border-radius: 10px;
+}
+
+.sbf-method-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sbf-method-tab.active {
+  background: #ffffff;
+  color: #022c22;
+  box-shadow: 0 2px 6px rgba(2, 44, 34, 0.08);
+}
+
+.sbf-direct-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.sbf-input {
+  width: 100%;
+  padding: 0.72rem 0.9rem;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 0.92rem;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.sbf-input:focus {
+  outline: none;
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+}
+
+.sbf-direct-submit {
+  width: 100%;
+  padding: 0.74rem 1rem;
+  border-radius: 10px;
+  border: none;
+  background: #022c22;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.sbf-direct-row {
+  display: flex;
+  justify-content: center;
+}
+
+.sbf-link-btn {
+  background: none;
+  border: none;
+  color: #065f46;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.sbf-social-btn {
+  width: 100%;
+  padding: 0.72rem 1rem;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 600;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.sbf-social-btn:hover:not(:disabled) {
+  border-color: #059669;
+  background: #f8fafc;
+}

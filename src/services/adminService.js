@@ -7,6 +7,7 @@
  */
 
 import { readLocalTelemetryBuffer } from './telemetry';
+import { readLocalAdminAccountRegistry } from './sessionBackup';
 
 export const ADMIN_ALLOWLIST = [
   'saad@git-pub.space',
@@ -101,9 +102,18 @@ export async function fetchAdminTelemetry(email) {
   try {
     const res = await fetch('/api/admin/telemetry', {
       method: 'GET',
+      credentials: 'include',
       headers: await buildAdminHeaders(email),
     });
-    if (res.ok) return await res.json();
+    if (res.ok) {
+      const data = await res.json();
+      const localAccounts = readLocalAdminAccountRegistry();
+      const mergedMap = new Map();
+      for (const acc of [...(data.accounts || []), ...localAccounts]) {
+        if (acc?.uid && !mergedMap.has(acc.uid)) mergedMap.set(acc.uid, acc);
+      }
+      return { ...data, accounts: Array.from(mergedMap.values()) };
+    }
   } catch {
     // fallback for static preview
   }
@@ -146,6 +156,7 @@ export async function fetchAdminTelemetry(email) {
       openAnomalies: LOCAL_SEED_ANOMALIES.length,
     },
     events,
+    accounts: readLocalAdminAccountRegistry(),
   };
 }
 

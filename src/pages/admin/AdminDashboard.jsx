@@ -43,6 +43,7 @@ export default function AdminDashboard({ user }) {
     openAnomalies: 0,
   });
   const [events, setEvents] = useState([]);
+  const [accounts, setAccounts] = useState([]);
   const [anomalies, setAnomalies] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [probePayload, setProbePayload] = useState('');
@@ -63,6 +64,7 @@ export default function AdminDashboard({ user }) {
       setQualityRating(tel.qualityRating || 'Green');
       setMetrics(tel.metrics || {});
       setEvents(tel.events || []);
+      setAccounts(tel.accounts || []);
       setAnomalies(anom.anomalies || []);
       setAuditLogs(anom.auditLogs || []);
     } finally {
@@ -497,6 +499,53 @@ export default function AdminDashboard({ user }) {
         {/* TAB 3: USER BEHAVIOR & QA TELEMETRY */}
         {activeTab === 'analytics' && (
           <section className="admin-section" data-testid="admin-analytics-panel">
+            <div className="admin-panel">
+              <h2>User Accounts, Chat Activity &amp; Safety Audit</h2>
+              <p className="admin-muted">
+                Saved user account activity, chat counts, backup consent status, and recent actions
+                available exclusively to allowlisted administrators for analytics and safety oversight.
+              </p>
+              <div className="admin-table-wrap">
+                <table className="admin-table" data-testid="admin-accounts-table">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Last Active Chat</th>
+                      <th>Chats / Messages / Calls</th>
+                      <th>Cloud Backup Consent</th>
+                      <th>Last Activity</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accounts.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>
+                          No synced user accounts recorded yet in this session.
+                        </td>
+                      </tr>
+                    ) : (
+                      accounts.map((acc) => (
+                        <tr key={acc.uid}>
+                          <td>
+                            <strong>{acc.displayName}</strong>
+                            <div style={{ fontSize: '0.76rem', color: '#475569' }}>{acc.email || acc.uid}</div>
+                          </td>
+                          <td>{acc.activeChatId}</td>
+                          <td>{acc.totalChats} chats • {acc.totalMessages} msgs • {acc.totalCalls} calls</td>
+                          <td>
+                            <span className={`evt-status ${acc.cloudBackupConsent ? 'evt-ok' : 'evt-warn'}`}>
+                              {acc.cloudBackupConsent ? 'Consented' : 'Device Only'}
+                            </span>
+                          </td>
+                          <td>{acc.lastBackupAt ? new Date(acc.lastBackupAt).toLocaleString() : 'Active'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div className="admin-panel">
               <h2>Pseudonymized Behavioral &amp; QA Telemetry Stream</h2>
               <p className="admin-muted">

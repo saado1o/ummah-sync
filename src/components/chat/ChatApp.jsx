@@ -61,6 +61,12 @@ import {
 } from '../../services/telemetry';
 import { isAllowlistedAdmin } from '../../services/adminService';
 import {
+  loadDeviceSessionState,
+  saveDeviceSessionState,
+  syncCloudBackup,
+  restoreCloudBackup as restoreSessionCloudBackup,
+} from '../../services/sessionBackup';
+import {
   isSbfBackupUser,
   getCloudBackupSettings,
   updateCloudBackupSettings,
@@ -240,9 +246,27 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [chats, setChats] = useState(() => mergeInitialChats(DEFAULT_CHATS, initialPersisted.state?.chats));
-  const [activeChatId, setActiveChatId] = useState('SBF Global Team');
-  const [folderFilter, setFolderFilter] = useState('all'); // all | unread | group | channel | community | ai
+  const initialDeviceSession = useMemo(() => loadDeviceSessionState(user.uid), [user.uid]);
+
+  const [chats, setChats] = useState(() =>
+    mergeInitialChats(DEFAULT_CHATS, initialDeviceSession?.chats || initialPersisted.state?.chats)
+  );
+  const [activeChatId, setActiveChatId] = useState(
+    () => initialDeviceSession?.activeChatId || 'SBF Global Team'
+  );
+  const [folderFilter, setFolderFilter] = useState(
+    () => initialDeviceSession?.folderFilter || 'all'
+  ); // all | unread | group | channel | community | ai
+  const [draftByRoom, setDraftByRoom] = useState(
+    () => (initialDeviceSession?.draftByRoom && typeof initialDeviceSession.draftByRoom === 'object' ? initialDeviceSession.draftByRoom : {})
+  );
+  const [cloudBackupConsent, setCloudBackupConsent] = useState(
+    () => Boolean(initialDeviceSession?.cloudBackupConsent)
+  );
+  const [lastCloudBackupAt, setLastCloudBackupAt] = useState(
+    () => initialDeviceSession?.lastBackupAt || ''
+  );
+  const [cloudBackupNotice, setCloudBackupNotice] = useState('');
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [inChatSearch, setInChatSearch] = useState('');
   const [showInChatSearch, setShowInChatSearch] = useState(false);
@@ -280,9 +304,12 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   const [isAILoading, setIsAILoading] = useState(false);
   const [showMentionPopup, setShowMentionPopup] = useState(false);
 
-  // Messaging state (hydrated from durable local cache + server sync)
+  // Messaging state (hydrated from durable local cache + device session + server sync)
   const [messagesByRoom, setMessagesByRoom] = useState(() => (
-    mergeMessagesByRoom(buildDefaultMessages(), initialPersisted.messages || {})
+    mergeMessagesByRoom(
+      mergeMessagesByRoom(buildDefaultMessages(), initialPersisted.messages || {}),
+      initialDeviceSession?.messagesByRoom || {}
+    )
   ));
   const [clearedRooms, setClearedRooms] = useState(() => (
     initialPersisted.state?.clearedRooms && typeof initialPersisted.state.clearedRooms === 'object'
@@ -290,19 +317,25 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       : {}
   ));
   const [serverSyncReady, setServerSyncReady] = useState(!isSbfSync);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(() => {
+    const startChat = initialDeviceSession?.activeChatId || 'SBF Global Team';
+    const startRoom = startChat === 'SBF Global Team' ? 'global' : startChat;
+    return initialDeviceSession?.draftByRoom?.[startRoom] || '';
+  });
   const [replyingTo, setReplyingTo] = useState(null);
   const [editingMsg, setEditingMsg] = useState(null);
-  const [pinnedMsgId, setPinnedMsgId] = useState(null);
+  const [pinnedMsgId, setPinnedMsgId] = useState(() => initialDeviceSession?.pinnedMsgId || null);
   const [starredIds, setStarredIds] = useState(() => (
-    initialPersisted.state?.starredIds && typeof initialPersisted.state.starredIds === 'object'
-      ? initialPersisted.state.starredIds
-      : {}
+    initialDeviceSession?.starredIds && typeof initialDeviceSession.starredIds === 'object'
+      ? initialDeviceSession.starredIds
+      : initialPersisted.state?.starredIds && typeof initialPersisted.state.starredIds === 'object'
+        ? initialPersisted.state.starredIds
+        : {}
   ));
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
 
   // Status, Calls, Modals
-  const [sidebarTab, setSidebarTab] = useState('chats');
+  const [sidebarTab, setSidebarTab] = useState(() => initialDeviceSession?.sidebarTab || 'chats');
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [myStatuses, setMyStatuses] = useState(() => (
     Array.isArray(initialPersisted.state?.myStatuses) ? initialPersisted.state.myStatuses : []
@@ -550,6 +583,77 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   useEffect(() => {
     saveLocalMessages(user, messagesByRoom, { isDemo });
   }, [user, messagesByRoom, isDemo]);
+
+  // Persist exact session position (activeChatId, sidebarTab, folderFilter, unsent drafts),
+  // chats, messages, and consent-based cloud backup keyed strictly by user.uid.
+  useEffect(() => {
+    const snapshot = {
+      uid: user.uid,
+      email: user.email || myIdentifier,
+      displayName: profile.name || user.displayName || myIdentifier,
+      provider: user.provider || 'sbf-account',
+      cloudBackupConsent,
+      lastBackupAt: lastCloudBackupAt,
+      activeChatId,
+      sidebarTab,
+      folderFilter,
+      draftByRoom,
+      chats,
+      messagesByRoom,
+      starredIds,
+      pinnedMsgId,
+      disappearingSecs,
+      myStatuses,
+      callHistory,
+      blockedUsers,
+      profile,
+      recentActions: [
+        { action: 'session_state_saved', detail: `Active chat: ${activeChatId}`, timestamp: new Date().toISOString() },
+      ],
+    };
+    saveDeviceSessionState(user.uid, snapshot);
+    if (cloudBackupConsent) {
+      const t = setTimeout(() => {
+        syncCloudBackup({ uid: user.uid, snapshot, isDemo }).then((res) => {
+          if (res?.backedUpAt) setLastCloudBackupAt(res.backedUpAt);
+        });
+      }, 600);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [
+    user.uid, user.email, user.displayName, user.provider, myIdentifier,
+    cloudBackupConsent, lastCloudBackupAt, activeChatId, sidebarTab, folderFilter,
+    draftByRoom, chats, messagesByRoom, starredIds, pinnedMsgId, disappearingSecs,
+    myStatuses, callHistory, blockedUsers, profile, isDemo,
+  ]);
+
+  // Restore latest cloud backup on mount if newer than local device state
+  useEffect(() => {
+    let active = true;
+    restoreSessionCloudBackup({ uid: user.uid, isDemo }).then((snap) => {
+      if (!active || !snap) return;
+      if (snap.cloudBackupConsent) setCloudBackupConsent(true);
+      if (snap.lastBackupAt) setLastCloudBackupAt(snap.lastBackupAt);
+      if (snap.activeChatId && snap.activeChatId !== activeChatId && !initialDeviceSession) {
+        setActiveChatId(snap.activeChatId);
+      }
+      if (snap.messagesByRoom && typeof snap.messagesByRoom === 'object') {
+        setMessagesByRoom((prev) => mergeMessagesByRoom(prev, snap.messagesByRoom));
+      }
+      if (Array.isArray(snap.chats) && snap.chats.length > 0) {
+        setChats((prev) => mergeInitialChats(prev, snap.chats));
+      }
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.uid, isDemo]);
+
+  // Keep composer synced with per-room saved draft when switching chats
+  useEffect(() => {
+    setMessage(draftByRoom[currentRoomId] || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentRoomId]);
 
   // SBF Account durable sync (profile, settings, chat list + shared messages on git-pub.space)
   useEffect(() => {
@@ -2775,6 +2879,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
               onChange={(e) => {
                 const val = e.target.value;
                 setMessage(val);
+                setDraftByRoom((prev) => ({ ...prev, [currentRoomId]: val }));
                 setShowMentionPopup(/(^|\s)@[\w-]*$/.test(val));
               }}
               onKeyDown={(e) => {
@@ -3578,6 +3683,77 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
 
                   {settingsTab === 'backup' && (
                     <div className="settings-panel" role="tabpanel" data-testid="settings-panel-backup">
+                      <div className="cloud-backup-card" style={{ marginBottom: 14 }} data-testid="device-cloud-backup-card">
+                        <div className="cloud-backup-head">
+                          <span className="cloud-backup-icon"><CloudUpload size={17} /></span>
+                          <div>
+                            <strong>Session Restore &amp; Cloud Backup</strong>
+                            <span>Resume your exact chat, drafts &amp; history with your consent</span>
+                          </div>
+                        </div>
+                        <label className="cloud-backup-check">
+                          <input
+                            type="checkbox"
+                            data-testid="cloud-backup-consent-toggle"
+                            checked={cloudBackupConsent}
+                            onChange={(e) => {
+                              const enabled = e.target.checked;
+                              setCloudBackupConsent(enabled);
+                              setCloudBackupNotice(enabled ? 'Cloud backup consent enabled.' : 'Switched to device-only persistence.');
+                            }}
+                          />
+                          <span>
+                            I consent to back up my chats, session position, drafts, and account activity to secure cloud storage.
+                          </span>
+                        </label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+                          <button
+                            type="button"
+                            className="cloud-backup-primary"
+                            data-testid="cloud-backup-now-btn"
+                            disabled={!cloudBackupConsent}
+                            onClick={async () => {
+                              const res = await syncCloudBackup({
+                                uid: user.uid,
+                                isDemo,
+                                snapshot: {
+                                  uid: user.uid,
+                                  email: user.email || myIdentifier,
+                                  displayName: profile.name || myIdentifier,
+                                  provider: user.provider || 'sbf-account',
+                                  cloudBackupConsent: true,
+                                  activeChatId,
+                                  sidebarTab,
+                                  folderFilter,
+                                  draftByRoom,
+                                  chats,
+                                  messagesByRoom,
+                                  starredIds,
+                                  pinnedMsgId,
+                                  disappearingSecs,
+                                  myStatuses,
+                                  callHistory,
+                                  blockedUsers,
+                                  profile,
+                                  recentActions: [
+                                    { action: 'manual_cloud_backup', detail: `Backed up chat: ${activeChatId}`, timestamp: new Date().toISOString() },
+                                  ],
+                                },
+                              });
+                              if (res?.backedUpAt) {
+                                setLastCloudBackupAt(res.backedUpAt);
+                                setCloudBackupNotice(`Cloud backup saved at ${formatBackupDate(res.backedUpAt)}.`);
+                              }
+                            }}
+                          >
+                            <CloudUpload size={15} /> Back Up Now to Cloud
+                          </button>
+                          <span data-testid="cloud-backup-status" style={{ fontSize: '0.78rem', color: '#065f46', fontWeight: 600 }}>
+                            {cloudBackupNotice || (lastCloudBackupAt ? `Last backup: ${formatBackupDate(lastCloudBackupAt)}` : 'Device persistence active')}
+                          </span>
+                        </div>
+                      </div>
+
                       <div className="cloud-backup-card" data-testid="cloud-backup-section">
                         <div className="cloud-backup-head">
                           <span className="cloud-backup-icon"><CloudUpload size={17} /></span>

@@ -5,6 +5,7 @@ import {
   listTelemetryEvents,
   listAnomalies,
 } from '../../src/lib/security/anomalyDetector.js';
+import { listAdminAccountSummaries } from '../../src/lib/security/accountStore.js';
 import {
   applySecurityHeaders,
   enforceRateLimit,
@@ -70,6 +71,7 @@ export default async function handler(req: IncomingMessage & { body?: unknown },
           openAnomalies: anomalies.filter((a) => a.status === 'open').length,
         },
         events,
+        accounts: listAdminAccountSummaries(),
       });
       return;
     }
