@@ -123,6 +123,28 @@ async function submit() {
   }
 }
 
+async function cancel() {
+  const subs = await asc('GET', `/v1/reviewSubmissions?filter[app]=${APP_ID}&limit=20`);
+  const active = subs.data.filter((s) => ['WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(s.attributes.state));
+  if (!active.length) {
+    console.log('No active review submissions to cancel.');
+    return;
+  }
+  for (const sub of active) {
+    const res = await asc('PATCH', `/v1/reviewSubmissions/${sub.id}`, {
+      data: { type: 'reviewSubmissions', id: sub.id, attributes: { canceled: true } },
+    });
+    console.log(sub.attributes.platform, 'canceled submission', sub.id, '->', res.data.attributes.state);
+  }
+  // Wait for cancellation to settle and the app versions to leave review.
+  for (let i = 0; i < 30; i += 1) {
+    const versions = await asc('GET', `/v1/apps/${APP_ID}/appStoreVersions?limit=10`);
+    const busy = versions.data.filter((v) => ['WAITING_FOR_REVIEW', 'IN_REVIEW', 'CANCELING'].includes(v.attributes.appStoreState));
+    if (!busy.length) break;
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+}
+
 async function status() {
   const versions = await asc('GET', `/v1/apps/${APP_ID}/appStoreVersions?limit=10&include=build`);
   for (const v of versions.data) {
@@ -141,8 +163,9 @@ const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === 'attach-build') await attachBuild(rest[0]);
 else if (cmd === 'upload-video') await uploadVideo(rest[0], rest.includes('--ios-only'));
 else if (cmd === 'submit') await submit();
+else if (cmd === 'cancel') await cancel();
 else if (cmd === 'status') await status();
 else {
-  console.error('Usage: node scripts/app-store-finalize.mjs <attach-build N | upload-video FILE [--ios-only] | submit | status>');
+  console.error('Usage: node scripts/app-store-finalize.mjs <attach-build N | upload-video FILE [--ios-only] | submit | cancel | status>');
   process.exit(1);
 }

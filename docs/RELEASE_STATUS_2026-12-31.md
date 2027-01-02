@@ -1,30 +1,36 @@
-# Ummah Sync 1.0.0 — Store Release Status (updated 1 Jan 2027)
+# Ummah Sync 1.0.0 — Store Release Status (updated 2 Jan 2027)
 
 ## Summary
 
 | Store | Product | Status | Next action |
 |---|---|---|---|
-| Apple App Store (iOS) | `space.ummahsync.app` (app id `6854240091`) | **Waiting for Review** — build 17 (1.0), submitted 2027-01-01 06:33 UTC | Wait for Apple review (typically 24–48 h). |
-| Mac App Store (macOS) | `space.ummahsync.app` (app id `6854240091`) | **Waiting for Review** — build 17 (1.0), submitted 2027-01-01 06:34 UTC | Wait for Apple review (typically 24–48 h). |
+| Apple App Store (iOS) | `space.ummahsync.app` (app id `6854240091`) | **Waiting for Review** — build 18 (1.0), submitted 2027-01-02 06:17 UTC | Wait for Apple review (typically 24–48 h). |
+| Mac App Store (macOS) | `space.ummahsync.app` (app id `6854240091`) | **Waiting for Review** — build 18 (1.0), submitted 2027-01-02 06:17 UTC | Wait for Apple review (typically 24–48 h). |
 | Microsoft Store | `9PLLK7HGTDHM` | **Published / live** | Store page returns HTTP 200; no action. |
-| Google Play | `space.ummahsync.app` (app id `4973854525258533460`) | **Live** — production release completed | Store page returns HTTP 200; no action. |
+| Google Play | `space.ummahsync.app` (app id `4973854525258533460`) | **Production release versionCode 2 submitted** (1.0.0) | Previous versionCode 1 live; wait for Google Play review. |
 
-## Apple App Store Connect (Build 17)
+## Apple App Store Connect (Build 18)
 
-- Final submitted source: commit `522dedca8568ff0b6ee88e378f9d0b497b6aa942` on branch `hotfix/ios-1.0.0-build16`.
-- Final builds: iOS build 17 `b387b1bb-414f-4300-b055-3d0815e283f4` (VALID), macOS build 17 `38483541-6bb6-416d-822b-6d82c63b0736` (VALID); both `usesNonExemptEncryption=false`.
-- Build 15 and build 16 are superseded. All older review submissions are `COMPLETE`.
-- Active review submissions:
-  - iOS: `b9c7662a-ea8e-4b35-ab3a-2d8de1bda13f` — `WAITING_FOR_REVIEW`, submitted 2027-01-01 06:33:56 UTC.
-  - macOS: `19b748f4-5f27-44b1-a899-77c91b79876e` — `WAITING_FOR_REVIEW`, submitted 2027-01-01 06:34:04 UTC.
-- What changed in build 16/17 vs. build 15:
-  - Skip Firebase popup/redirect resolver initialization inside native WKWebView shells (prevents iOS/macOS auth initialization hang).
-  - Skip `getRedirectResult()` in native shells (prevents a spurious Google/native-auth error banner on launch).
-  - Build opens directly to the login screen and signs in with the App Review demo account cleanly.
-- App Review notes updated for both platforms to Build 17, including demo account, direct login flow, permissions, report/block, Settings > Delete Account & Data, and external services.
+- Final submitted source: commit `0b9c0a8` on branch `main` (includes all 2 Jan 2027 web/auth/backup/sync fixes).
+- Final builds: iOS build 18 `89a25572-eb69-4fbe-a7ff-d190636e23b9` (VALID), macOS build 18 `6222c1df-b413-467e-8e73-fa31ebe36347` (VALID); both `usesNonExemptEncryption=false`.
+- Build 17 and earlier are superseded. Active review submissions:
+  - iOS: `c80a7908-7f7a-475e-acb9-7754c36af9bc` — `WAITING_FOR_REVIEW`, submitted 2027-01-02 06:17:38 UTC.
+  - macOS: `e421ec98-fa16-414d-b152-44c34556e9fb` — `WAITING_FOR_REVIEW`, submitted 2027-01-02 06:17:47 UTC.
+- What changed in build 18 vs. build 17:
+  - Restored Firebase email/password, phone + PIN, and Google sign-in alongside SBF Auth on web.
+  - Exact local-first session/profile/chat history restore plus authenticated `/api/sync/state` and `/api/sync/messages` persistence.
+  - Consent-based encrypted cloud backup to git-pub.space and Admin Account Activity audit.
+  - Latest UX/AI/voice, persistence, and messaging parity fixes from `main`.
+- App Review notes remain in place for both platforms (demo account, direct login flow, permissions, report/block, Settings > Delete Account & Data, and external services).
 - App Review screen recording `ummah-sync-ios-review-demo.mp4` (30 s, trimmed from an iPhone Simulator recording on the submitted build; shows launch, clean login screen, App Review demo-account sign-in, permissions setup, Chats list, and opening SBF Global Team) is `COMPLETE` and attached to both iOS and macOS review details (1,196,310 bytes).
 - Existing metadata/assets remain in place: app info, version metadata, iPhone/iPad/Mac screenshots, pricing (free), 175 territories (China mainland excluded), age rating, published App Privacy (7 data types), demo account, contact Saad Bin Farrukh (+92-345-3204802, `saad@sbf-consultancy.net`).
 - Export compliance: `ITSAppUsesNonExemptEncryption=false` in Info.plist; builds marked non-exempt encryption = false in ASC.
+
+## Google Play (Android)
+
+- Version code 2 of `space.ummahsync.app` (versionName 1.0.0) built from `main` commit `0b9c0a8` and submitted to the production track on 2027-01-02.
+- Android Publisher edit committed with `status: completed`; store listing text, phone/10-inch screenshots, feature graphic, and icon refreshed during the submission.
+- Previous version code 1 (`completed`) remains the live production release while version code 2 is reviewed by Google Play.
 
 ## Web / authentication / AI integration (main branch)
 
