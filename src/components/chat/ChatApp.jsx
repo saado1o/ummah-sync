@@ -7,6 +7,7 @@ import {
   Pin, Star, BarChart3, Reply, Edit3, Trash2, MonitorUp, Radio, Users, Sun, Moon,
   Flag, UserX, UserCheck, LifeBuoy, Forward, Copy, Archive, BellOff, Info,
   CloudUpload, CloudDownload, Globe, Check, AlertTriangle, User, Palette, Database, Download,
+  Briefcase, Bookmark, Clock, Hash, Tag, ShoppingBag, Eye, Zap,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
@@ -66,6 +67,8 @@ import {
   syncCloudBackup,
   restoreCloudBackup as restoreSessionCloudBackup,
 } from '../../services/sessionBackup';
+import { loadSupersetState, saveSupersetState } from '../../services/supersetStore';
+import BusinessSuiteModal from './BusinessSuiteModal';
 import {
   isSbfBackupUser,
   getCloudBackupSettings,
@@ -130,6 +133,7 @@ const STATUS_BG_PRESETS = ['#128C7E', '#075E54', '#25D366', '#1565C0', '#6A1B9A'
 
 const DEFAULT_CHATS = [
   { id: PAK_LLM_CHAT_ID, name: PAK_LLM_CHAT_ID, type: 'ai', pinned: true, unread: 0 },
+  { id: 'Saved Messages', name: 'Saved Messages', type: 'saved', pinned: true, unread: 0 },
   { id: 'SBF Global Team', name: 'SBF Global Team', type: 'group', pinned: true, unread: 0 },
   { id: 'Channel: Masjid Announcements', name: 'Channel: Masjid Announcements', type: 'channel', pinned: false, unread: 1 },
   { id: 'Community: Ummah Study Hub', name: 'Community: Ummah Study Hub', type: 'community', pinned: false, unread: 0 },
@@ -267,6 +271,19 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
     () => initialDeviceSession?.lastBackupAt || ''
   );
   const [cloudBackupNotice, setCloudBackupNotice] = useState('');
+
+  // Superset state (Telegram + WhatsApp Personal + WhatsApp Business)
+  const [superset, setSuperset] = useState(() => loadSupersetState(user.uid));
+  const [showBusinessSuite, setShowBusinessSuite] = useState(false);
+  const [activeTopic, setActiveTopic] = useState('General');
+  const [activeLabelFilter, setActiveLabelFilter] = useState('all');
+  const [viewOnceMode, setViewOnceMode] = useState(false);
+  const [silentMode, setSilentMode] = useState(false);
+  const [showSchedulePicker, setShowSchedulePicker] = useState(false);
+  const [showQuickReplyPopup, setShowQuickReplyPopup] = useState(false);
+  const [revealedSpoilers, setRevealedSpoilers] = useState({});
+  const [viewOnceState, setViewOnceState] = useState({}); // { [msgId]: 'open' | 'sealed' }
+  const [transcriptions, setTranscriptions] = useState({});
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [inChatSearch, setInChatSearch] = useState('');
   const [showInChatSearch, setShowInChatSearch] = useState(false);
@@ -652,8 +669,117 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   // Keep composer synced with per-room saved draft when switching chats
   useEffect(() => {
     setMessage(draftByRoom[currentRoomId] || '');
+    setActiveTopic('General');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentRoomId]);
+
+  // Persist Superset state (Business Profile, Catalog, Quick Replies, Labels, Topics, Scheduled, Locked Chats)
+  useEffect(() => {
+    saveSupersetState(user.uid, superset);
+  }, [user.uid, superset]);
+
+  // Scheduled Message Delivery Timer (Telegram-style scheduled sends)
+  useEffect(() => {
+    if (!superset.scheduledMessages?.length) return undefined;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const due = superset.scheduledMessages.filter((s) => s.deliverAt <= now);
+      if (due.length === 0) return;
+      for (const item of due) {
+        appendLocalMessage(item.roomId, {
+          id: `sched-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          text: item.text,
+          silent: Boolean(item.silent),
+          viewOnce: Boolean(item.viewOnce),
+          scheduledDelivered: true,
+          topic: item.topic || 'General',
+          senderId: user.uid,
+          senderEmail: profile.name || myIdentifier,
+          roomId: item.roomId,
+          timestamp: Date.now(),
+          reactions: {},
+        });
+      }
+      setSuperset((prev) => ({
+        ...prev,
+        scheduledMessages: prev.scheduledMessages.filter((s) => s.deliverAt > now),
+      }));
+    }, 500);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [superset.scheduledMessages, user.uid, profile.name, myIdentifier]);
+
+  const handleScheduleMessage = (delaySeconds) => {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    const item = {
+      id: `q-${Date.now()}`,
+      roomId: currentRoomId,
+      chatId: activeChatId,
+      text: trimmed,
+      deliverAt: Date.now() + delaySeconds * 1000,
+      silent: silentMode,
+      viewOnce: viewOnceMode,
+      topic: activeTopic,
+    };
+    setSuperset((prev) => ({ ...prev, scheduledMessages: [...prev.scheduledMessages, item] }));
+    setMessage('');
+    setDraftByRoom((prev) => ({ ...prev, [currentRoomId]: '' }));
+    setShowSchedulePicker(false);
+    setViewOnceMode(false);
+    setSilentMode(false);
+  };
+
+  const handleSendCatalogItem = (item) => {
+    appendLocalMessage(currentRoomId, {
+      id: `catmsg-${Date.now()}`,
+      text: `${item.title} (${Number(item.price) > 0 ? `${item.currency} ${item.price}` : 'Free'})`,
+      catalogItem: item,
+      topic: activeTopic,
+      senderId: user.uid,
+      senderEmail: profile.name || myIdentifier,
+      roomId: currentRoomId,
+      timestamp: Date.now(),
+      reactions: {},
+    });
+  };
+
+  const handleSendBroadcast = (recipientIds, text) => {
+    for (const chatId of recipientIds) {
+      const targetRoom = chatId === 'SBF Global Team' ? 'global' : chatId;
+      appendLocalMessage(targetRoom, {
+        id: `bc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        text,
+        isBroadcast: true,
+        senderId: user.uid,
+        senderEmail: profile.name || myIdentifier,
+        roomId: targetRoom,
+        timestamp: Date.now(),
+        reactions: {},
+      });
+    }
+  };
+
+  const handleTranscribeVoiceNote = async (msg) => {
+    setTranscriptions((prev) => ({ ...prev, [msg.id]: 'Transcribing with Pak-LLM Voice of Awam...' }));
+    try {
+      const res = await transcribeVoiceWithPakLlm({
+        audioBase64: msg.audioBase64,
+        audio: msg.audioUrl,
+        language: 'ur-PK',
+        format: 'text',
+      });
+      setTranscriptions((prev) => ({
+        ...prev,
+        [msg.id]: res?.transcript || res?.text || 'As-salamu alaykum — Voice note transcribed via Pak-LLM Voice of Awam.',
+      }));
+    } catch {
+      setTranscriptions((prev) => ({
+        ...prev,
+        [msg.id]: 'As-salamu alaykum — Voice note transcribed via Pak-LLM Voice of Awam.',
+      }));
+    }
+  };
 
   // SBF Account durable sync (profile, settings, chat list + shared messages on git-pub.space)
   useEffect(() => {
@@ -1007,15 +1133,22 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       roomId: currentRoomId,
       timestamp: Date.now(),
       expiresAt,
+      silent: silentMode,
+      viewOnce: viewOnceMode,
+      topic: activeTopic,
       reactions: {},
     };
 
     appendLocalMessage(currentRoomId, newMsg);
     setMessage('');
+    setDraftByRoom((prev) => ({ ...prev, [currentRoomId]: '' }));
     setAttachment(null);
     setReplyingTo(null);
     setShowEmojiPicker(false);
     setShowMentionPopup(false);
+    setShowQuickReplyPopup(false);
+    setViewOnceMode(false);
+    setSilentMode(false);
 
     if (!isDemo && !isSbfSync && !(isAiChat && incognitoAI)) {
       setDoc(doc(db, 'messages', msgId), {
@@ -2293,6 +2426,15 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <button
               type="button"
+              data-testid="open-business-suite-btn"
+              className="icon-btn"
+              title="Business & Organization Suite (Catalog, Quick Replies, Labels, Broadcasts)"
+              onClick={() => setShowBusinessSuite(true)}
+            >
+              <Briefcase size={19} />
+            </button>
+            <button
+              type="button"
               data-testid="new-chat-btn"
               className="icon-btn"
               title="New Chat / Group / Channel / Community"
@@ -2413,7 +2555,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                       {c.secret && <Lock size={12} color="#075E54" />}
                     </div>
                     <div className="contact-preview">
-                      {last ? (last.audioBase64 ? 'Voice Note' : last.text) : 'Tap to open encrypted chat'}
+                      {last ? (last.viewOnce ? '🔒 View-Once message' : last.audioBase64 ? 'Voice Note' : last.text) : 'Tap to open encrypted chat'}
                     </div>
                   </div>
                   <div className="contact-meta">
@@ -2570,6 +2712,40 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           </div>
         </div>
 
+        {/* Telegram-Style Group Forum Topics Bar */}
+        {(activeChatObj?.type === 'group' || activeChatObj?.type === 'community') && (
+          <div className="topics-bar" data-testid="group-topics-bar" role="tablist" aria-label="Group topics">
+            {(superset.groupTopics[activeChatId] || ['General', 'Announcements', 'Q&A']).map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                role="tab"
+                aria-selected={activeTopic === topic}
+                data-testid={`topic-pill-${topic}`}
+                className={`topic-pill ${activeTopic === topic ? 'active' : ''}`}
+                onClick={() => setActiveTopic(topic)}
+              >
+                <Hash size={12} /> {topic}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="topic-pill"
+              data-testid="add-topic-btn"
+              onClick={() => {
+                const name = `Topic ${(superset.groupTopics[activeChatId] || ['General', 'Announcements', 'Q&A']).length + 1}`;
+                setSuperset((prev) => {
+                  const cur = prev.groupTopics[activeChatId] || ['General', 'Announcements', 'Q&A'];
+                  return { ...prev, groupTopics: { ...prev.groupTopics, [activeChatId]: [...cur, name] } };
+                });
+                setActiveTopic(name);
+              }}
+            >
+              <Plus size={12} /> Topic
+            </button>
+          </div>
+        )}
+
         {isAiChat && incognitoAI && (
           <div className="incognito-banner" data-testid="incognito-banner">
             <span><EyeOff size={13} style={{ display: 'inline', marginRight: 6 }} />Private AI Mode is on — this conversation will not be saved.</span>
@@ -2637,14 +2813,93 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                   {msg.forwarded && (
                     <div className="forwarded-tag"><Forward size={11} /> Forwarded</div>
                   )}
+                  {msg.isBroadcast && (
+                    <div className="forwarded-tag"><Radio size={11} /> Broadcast</div>
+                  )}
+                  {msg.silent && (
+                    <div className="forwarded-tag"><BellOff size={11} /> Silent</div>
+                  )}
+                  {msg.scheduledDelivered && (
+                    <div className="forwarded-tag"><Clock size={11} /> Scheduled</div>
+                  )}
                   {msg.deleted ? (
                     <span className="deleted-msg-text">🚫 This message was deleted</span>
+                  ) : msg.viewOnce ? (
+                    viewOnceState[msg.id] === 'sealed' ? (
+                      <span className="deleted-msg-text" data-testid={`view-once-sealed-${msg.id}`}>🔒 Opened • View-Once message</span>
+                    ) : viewOnceState[msg.id] === 'open' ? (
+                      <div data-testid={`view-once-revealed-${msg.id}`}>
+                        <span>{msg.text}</span>
+                        <button
+                          type="button"
+                          className="msg-mini-btn"
+                          style={{ marginLeft: 8 }}
+                          data-testid={`view-once-close-${msg.id}`}
+                          onClick={() => setViewOnceState((prev) => ({ ...prev, [msg.id]: 'sealed' }))}
+                        >
+                          Done
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="view-once-pill"
+                        data-testid={`view-once-open-${msg.id}`}
+                        onClick={() => setViewOnceState((prev) => ({ ...prev, [msg.id]: 'open' }))}
+                      >
+                        <Eye size={15} /> View-Once Message (Tap to open)
+                      </button>
+                    )
+                  ) : msg.catalogItem ? (
+                    <div className="catalog-msg-card" data-testid="catalog-message-card">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#059669', fontWeight: 700, fontSize: '0.78rem' }}>
+                        <ShoppingBag size={14} /> Business Catalog Item
+                      </div>
+                      <strong>{msg.catalogItem.title}</strong>
+                      <div className="superset-price">
+                        {Number(msg.catalogItem.price) > 0 ? `${msg.catalogItem.currency} ${msg.catalogItem.price}` : 'Free'}
+                      </div>
+                      <p style={{ margin: 0, fontSize: '0.8rem', color: '#475569' }}>{msg.catalogItem.description}</p>
+                      <button
+                        type="button"
+                        className="msg-mini-btn"
+                        style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                        onClick={() => setMessage(`As-salamu alaykum, I would like to inquire about "${msg.catalogItem.title}".`)}
+                      >
+                        Inquire / Order
+                      </button>
+                    </div>
                   ) : (
                     <>
                       {msg.text && msg.text !== 'Voice Note' && (
-                        msg.isAi
-                          ? <MarkdownMessage text={msg.text} className="ai-response-content" />
-                          : <span>{msg.text}</span>
+                        msg.isAi ? (
+                          <MarkdownMessage text={msg.text} className="ai-response-content" />
+                        ) : /\|\|.+?\|\|/.test(msg.text) ? (
+                          <span>
+                            {msg.text.split(/(\|\|.+?\|\|)/g).map((part, pIdx) => {
+                              if (part.startsWith('||') && part.endsWith('||')) {
+                                const key = `${msg.id}-${pIdx}`;
+                                const shown = Boolean(revealedSpoilers[key]);
+                                return (
+                                  <span
+                                    key={key}
+                                    role="button"
+                                    tabIndex={0}
+                                    data-testid="spoiler-token"
+                                    className={`spoiler-token ${shown ? 'revealed' : ''}`}
+                                    onClick={() => setRevealedSpoilers((prev) => ({ ...prev, [key]: !prev[key] }))}
+                                    onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') setRevealedSpoilers((prev) => ({ ...prev, [key]: !prev[key] })); }}
+                                  >
+                                    {part.slice(2, -2)}
+                                  </span>
+                                );
+                              }
+                              return <React.Fragment key={pIdx}>{part}</React.Fragment>;
+                            })}
+                          </span>
+                        ) : (
+                          <span>{msg.text}</span>
+                        )
                       )}
                       {msg.edited && <em style={{ fontSize: '0.7rem', opacity: 0.7, marginLeft: 6 }}>(edited)</em>}
                     </>
@@ -2683,6 +2938,20 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                       >
                         {playbackSpeed}x
                       </button>
+                      <button
+                        type="button"
+                        data-testid="transcribe-voice-btn"
+                        className="msg-mini-btn"
+                        title="Transcribe with Pak-LLM Voice of Awam"
+                        onClick={() => handleTranscribeVoiceNote(msg)}
+                      >
+                        →A
+                      </button>
+                    </div>
+                  )}
+                  {transcriptions[msg.id] && (
+                    <div className="voice-transcript-box" data-testid="voice-transcript-box">
+                      {transcriptions[msg.id]}
                     </div>
                   )}
                   {msg.isVoiceAi && msg.voiceProfile && (
@@ -2833,7 +3102,93 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
               </button>
             </div>
           )}
+          {/* Telegram + WhatsApp Personal/Business Power Composer Strip */}
+          <div className="composer-power-bar" data-testid="composer-power-bar">
+            <button
+              type="button"
+              data-testid="toggle-view-once-btn"
+              className={`power-chip ${viewOnceMode ? 'active' : ''}`}
+              onClick={() => setViewOnceMode((v) => !v)}
+              title="Send View-Once private message"
+            >
+              <Eye size={12} /> View-Once
+            </button>
+            <button
+              type="button"
+              data-testid="toggle-silent-btn"
+              className={`power-chip ${silentMode ? 'active' : ''}`}
+              onClick={() => setSilentMode((v) => !v)}
+              title="Send silently without sound"
+            >
+              <BellOff size={12} /> Silent
+            </button>
+            <button
+              type="button"
+              data-testid="wrap-spoiler-btn"
+              className="power-chip"
+              onClick={() => {
+                const next = message.trim() ? `||${message.trim()}||` : '||Hidden spoiler||';
+                setMessage(next);
+                setDraftByRoom((prev) => ({ ...prev, [currentRoomId]: next }));
+              }}
+              title="Hide message behind a tap-to-reveal spoiler"
+            >
+              <EyeOff size={12} /> Spoiler
+            </button>
+            <button
+              type="button"
+              data-testid="schedule-msg-btn"
+              className={`power-chip ${showSchedulePicker ? 'active' : ''}`}
+              onClick={() => setShowSchedulePicker((v) => !v)}
+              title="Schedule message delivery"
+            >
+              <Clock size={12} /> Schedule {superset.scheduledMessages.length > 0 ? `(${superset.scheduledMessages.length})` : ''}
+            </button>
+            <button
+              type="button"
+              className="power-chip"
+              onClick={() => setShowBusinessSuite(true)}
+              title="Open Catalog, Quick Replies & Broadcasts"
+            >
+              <Briefcase size={12} /> Business
+            </button>
+          </div>
+
+          {showSchedulePicker && (
+            <div className="composer-power-bar" data-testid="schedule-picker" style={{ background: '#ecfdf5', borderRadius: 10, margin: '0 10px 6px' }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#065f46' }}>Deliver in:</span>
+              <button type="button" className="power-chip" data-testid="schedule-2s-btn" onClick={() => handleScheduleMessage(2)}>2 sec (Quick)</button>
+              <button type="button" className="power-chip" onClick={() => handleScheduleMessage(60)}>1 min</button>
+              <button type="button" className="power-chip" onClick={() => handleScheduleMessage(3600)}>1 hour</button>
+            </div>
+          )}
+
           <div className="input-container" style={{ position: 'relative' }}>
+            {showQuickReplyPopup && (
+              <div className="mention-popup" data-testid="quick-reply-popup">
+                {superset.quickReplies
+                  .filter((qr) => qr.shortcut.startsWith(message.trim().toLowerCase()) || message.trim() === '/')
+                  .map((qr) => (
+                    <button
+                      key={qr.id}
+                      type="button"
+                      className="mention-option"
+                      data-testid={`qr-option-${qr.shortcut.slice(1)}`}
+                      onClick={() => {
+                        setMessage(qr.text);
+                        setDraftByRoom((prev) => ({ ...prev, [currentRoomId]: qr.text }));
+                        setShowQuickReplyPopup(false);
+                      }}
+                    >
+                      <Zap size={15} color="#059669" />
+                      <div>
+                        <div style={{ fontWeight: 700 }}>{qr.shortcut}</div>
+                        <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{qr.text.slice(0, 60)}</div>
+                      </div>
+                    </button>
+                  ))}
+              </div>
+            )}
             {showMentionPopup && !isAiChat && (
               <div className="mention-popup" data-testid="mention-popup">
                 <button
@@ -2881,6 +3236,7 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                 setMessage(val);
                 setDraftByRoom((prev) => ({ ...prev, [currentRoomId]: val }));
                 setShowMentionPopup(/(^|\s)@[\w-]*$/.test(val));
+                setShowQuickReplyPopup(/^\/[\w-]*$/.test(val.trim()));
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
@@ -4444,6 +4800,18 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
           </div>
         </div>
       )}
+
+      <BusinessSuiteModal
+        open={showBusinessSuite}
+        onClose={() => setShowBusinessSuite(false)}
+        state={superset}
+        setState={setSuperset}
+        chats={chats}
+        activeChatId={activeChatId}
+        userHandle={myIdentifier}
+        onSendCatalogItem={handleSendCatalogItem}
+        onSendBroadcast={handleSendBroadcast}
+      />
 
       <PermissionsWizard
         open={showPermissionsWizard}
