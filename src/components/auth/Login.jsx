@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ShieldCheck, Sparkles, AlertCircle, Lock, Mail, Phone } from 'lucide-react';
 import BrandLogo from '../BrandLogo';
 import SignInWithSbfButton from './SignInWithSbfButton';
+import PasskeyProviderMenu from './PasskeyProviderMenu';
 import TurnstileWidget from './TurnstileWidget';
 import { friendlySbfAuthError } from '../../services/sbfAuth';
 import { auth } from '../../firebase';
@@ -301,7 +302,7 @@ export default function Login({ onDemoLogin }) {
           />
         </div>
 
-        {/* Remember Me — applies across SBF Account, Email, Phone + PIN, and Quick Sign-In */}
+        {/* Remember Me — applies across SBF Account, SBF Passkey, Email, Phone + PIN, and Quick Sign-In */}
         <label className="sbf-remember-row" data-testid="remember-me-label">
           <input
             type="checkbox"
@@ -315,6 +316,24 @@ export default function Login({ onDemoLogin }) {
             <small>Stay signed in automatically next time you open Ummah Sync.</small>
           </span>
         </label>
+
+        {/* Passkey Provider Menu: SBF Passkey (Recommended), Google Passkey, Microsoft Passkey */}
+        <PasskeyProviderMenu
+          feature="member-login"
+          purpose="login"
+          remember={rememberMe}
+          title="Sign in with SBF Passkey"
+          subtitle="Use SBF Passkey (recommended), Google Passkey, or Microsoft Passkey."
+          onVerified={(res) => {
+            saveRememberPref({ rememberMe, lastMethod: 'sbf', lastEmail: res?.user?.email || email, lastPhone: phone });
+            if (res?.user && onDemoLogin) {
+              onDemoLogin(res.user);
+            } else {
+              window.location.assign('/app');
+            }
+          }}
+          onError={(msg) => setErrorBanner(msg)}
+        />
 
         <TurnstileWidget
           onVerify={(tok) => { setTurnstileToken(tok); setErrorBanner(''); }}

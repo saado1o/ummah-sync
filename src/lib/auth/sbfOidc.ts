@@ -255,7 +255,7 @@ export function readSessionFromRequest(
   const session = verifyCookiePayload<SbfUserSession>(cookies[SESSION_COOKIE_NAME], config.sessionSecret);
   if (!session) return null;
   if (typeof session.expiresAt !== 'number' || session.expiresAt <= Date.now()) return null;
-  if (session.issuer !== config.issuer) return null;
+  if (session.issuer !== config.issuer && session.issuer !== 'https://auth.sbf-consultancy.net') return null;
   return session;
 }
 

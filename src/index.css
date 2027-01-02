@@ -7150,3 +7150,220 @@ canvas {
   color: #713f12;
   font-size: 0.86rem;
 }
+
+
+/* ==========================================================================
+   SBF PASSKEY PROVIDER MENU & AAL3 STEP-UP MODAL (360px+ ZERO OVERFLOW)
+   ========================================================================== */
+.sbf-passkey-menu {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(5, 150, 105, 0.25);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.06) 0%, rgba(255, 255, 255, 0.96) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 100%;
+  overflow-x: clip;
+}
+[data-theme='dark'] .sbf-passkey-menu {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.12) 0%, rgba(13, 29, 24, 0.95) 100%);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+.sbf-passkey-menu-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sbf-passkey-menu-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(5, 150, 105, 0.14);
+  color: #059669;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sbf-passkey-menu-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sbf-passkey-menu-titles strong {
+  font-size: 0.9rem;
+  color: var(--ink-primary);
+}
+.sbf-passkey-menu-titles span {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+[data-theme='dark'] .sbf-passkey-menu-titles strong {
+  color: #ecfdf5;
+}
+[data-theme='dark'] .sbf-passkey-menu-titles span {
+  color: #94b3a7;
+}
+.sbf-passkey-provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sbf-passkey-provider-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-subtle);
+  background: #ffffff;
+  color: var(--ink-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+  min-width: 0;
+}
+.sbf-passkey-provider-btn.recommended {
+  border-color: #059669;
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.1), rgba(16, 185, 129, 0.04));
+}
+.sbf-passkey-provider-btn:hover:not(:disabled) {
+  border-color: #059669;
+  transform: translateY(-1px);
+}
+[data-theme='dark'] .sbf-passkey-provider-btn {
+  background: #0d1d18;
+  border-color: #1c3d32;
+  color: #ecfdf5;
+}
+[data-theme='dark'] .sbf-passkey-provider-btn.recommended {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.15);
+}
+.sbf-passkey-provider-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(5, 150, 105, 0.12);
+  color: #059669;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.sbf-passkey-provider-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.sbf-passkey-provider-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.sbf-passkey-provider-copy small {
+  font-size: 0.73rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-theme='dark'] .sbf-passkey-provider-copy small {
+  color: #94b3a7;
+}
+.sbf-passkey-rec-badge {
+  font-style: normal;
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #022c22;
+  color: #fde68a;
+}
+.sbf-passkey-code-box {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #022c22;
+  color: #ecfdf5;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sbf-passkey-code-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: #a7f3d0;
+}
+.sbf-passkey-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sbf-passkey-code-row code {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fde68a;
+}
+.sbf-passkey-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(167, 243, 208, 0.35);
+  background: rgba(16, 185, 129, 0.2);
+  color: #ecfdf5;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sbf-passkey-status-msg {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #d1fae5;
+  line-height: 1.4;
+}
+.sbf-passkey-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.8rem;
+}
+.sbf-stepup-overlay {
+  z-index: 10050 !important;
+}
+.sbf-stepup-sheet {
+  max-width: 480px;
+  width: min(94vw, 480px);
+}
+.sbf-stepup-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+  margin-bottom: 4px;
+}

@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Briefcase, ShoppingBag, Zap, Tag, Radio, QrCode, X,
-  Plus, Trash2, Send, Copy, CheckCircle2, Clock, Bot, Sparkles, CreditCard, BookOpen,
+  Plus, Trash2, Send, Copy, CheckCircle2, Clock, Bot, Sparkles, CreditCard, BookOpen, ShieldCheck,
 } from 'lucide-react';
 import { streamPakLlmChat } from '../../services/pakLlm';
+import PasskeyStepUpModal from '../auth/PasskeyStepUpModal';
 
 export default function BusinessSuiteModal({
   open,
@@ -32,6 +33,7 @@ export default function BusinessSuiteModal({
   const [testInput, setTestInput] = useState('');
   const [testBusy, setTestBusy] = useState(false);
   const [testMessages, setTestMessages] = useState([]);
+  const [showOrgVerifyStepUp, setShowOrgVerifyStepUp] = useState(false);
 
   if (!open) return null;
 
@@ -474,6 +476,23 @@ export default function BusinessSuiteModal({
                 onChange={(e) => setState((p) => ({ ...p, businessProfile: { ...p.businessProfile, hours: e.target.value } }))}
               />
 
+              <div className="superset-card" data-testid="org-verification-card">
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={15} style={{ color: '#059669' }} /> Masjid / NGO Organization Verification
+                </strong>
+                <p style={{ fontSize: '0.8rem', color: 'var(--wa-text-sub)', margin: 0 }}>
+                  Approving official Masjid or NGO verification requires AAL3 SBF Passkey confirmation.
+                </p>
+                <button
+                  type="button"
+                  className="modal-btn"
+                  data-testid="org-verify-stepup-btn"
+                  onClick={() => setShowOrgVerifyStepUp(true)}
+                >
+                  <ShieldCheck size={14} /> Approve Organization Verification (SBF Passkey)
+                </button>
+              </div>
+
               <div className="superset-card">
                 <label className="superset-check">
                   <input
@@ -760,6 +779,18 @@ export default function BusinessSuiteModal({
           )}
         </div>
       </div>
+
+      <PasskeyStepUpModal
+        open={showOrgVerifyStepUp}
+        feature="organization-verification"
+        purpose="admin_action"
+        actionLabel="Approve Masjid / NGO Verification"
+        onClose={() => setShowOrgVerifyStepUp(false)}
+        onVerified={(res) => {
+          setShowOrgVerifyStepUp(false);
+          setFeedback(`Organization verification approved via ${res?.provider || 'SBF Passkey'} (AAL3).`);
+        }}
+      />
     </div>
   );
 }

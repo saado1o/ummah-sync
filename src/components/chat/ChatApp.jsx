@@ -38,6 +38,7 @@ import {
 } from '../../services/pakLlm';
 import { prepareVoiceScript, selectVoiceProfile } from '../../services/voiceScript';
 import MarkdownMessage from './MarkdownMessage';
+import PasskeyStepUpModal from '../auth/PasskeyStepUpModal';
 import {
   ensureLocalIdentityKey,
   encryptMessage,
@@ -275,6 +276,10 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
   // Superset state (Telegram + WhatsApp Personal + WhatsApp Business)
   const [superset, setSuperset] = useState(() => loadSupersetState(user.uid));
   const [showBusinessSuite, setShowBusinessSuite] = useState(false);
+  const [stepUpRequest, setStepUpRequest] = useState(null);
+  const [zakatLedgerNotice, setZakatLedgerNotice] = useState('');
+  const [communityAdminNotice, setCommunityAdminNotice] = useState('');
+  const [encryptionKeyNotice, setEncryptionKeyNotice] = useState('');
   const [activeTopic, setActiveTopic] = useState('General');
   const [activeLabelFilter, setActiveLabelFilter] = useState('all');
   const [viewOnceMode, setViewOnceMode] = useState(false);
@@ -2753,6 +2758,30 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
             >
               <Plus size={12} /> Topic
             </button>
+            <button
+              type="button"
+              className="topic-pill"
+              data-testid="community-admin-stepup-btn"
+              onClick={() =>
+                setStepUpRequest({
+                  feature: 'community-admin',
+                  purpose: 'admin_action',
+                  actionLabel: 'Assign Moderator / Update Community Settings',
+                  onComplete: (res) => {
+                    setCommunityAdminNotice(
+                      `Community Admin action verified via ${res?.provider || 'SBF Passkey'} (AAL3) for ${activeChatId}.`
+                    );
+                  },
+                })
+              }
+            >
+              <ShieldCheck size={12} /> Admin Roles
+            </button>
+          </div>
+        )}
+        {communityAdminNotice && (
+          <div className="superset-feedback" data-testid="community-admin-verified-notice" role="status" style={{ margin: '6px 14px 0' }}>
+            <Check size={14} /> <span>{communityAdminNotice}</span>
           </div>
         )}
 
@@ -4093,6 +4122,30 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                         >
                           <ShieldCheck size={15} /> Verify Safety Number
                         </button>
+                        <button
+                          type="button"
+                          className="btn-secondary settings-wide-btn"
+                          data-testid="rotate-encryption-key-btn"
+                          onClick={() =>
+                            setStepUpRequest({
+                              feature: 'messaging-encryption-key',
+                              purpose: 'step_up',
+                              actionLabel: 'Rotate / Export Messaging Encryption Key',
+                              onComplete: (res) => {
+                                setEncryptionKeyNotice(
+                                  `Messaging encryption key rotation authorized via ${res?.provider || 'SBF Passkey'} (AAL3).`
+                                );
+                              },
+                            })
+                          }
+                        >
+                          <KeyRound size={15} /> Rotate / Export Encryption Key (SBF Passkey)
+                        </button>
+                        {encryptionKeyNotice && (
+                          <div className="settings-inline-success" data-testid="encryption-key-verified-notice" role="status">
+                            <Check size={14} /> {encryptionKeyNotice}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -4619,7 +4672,32 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
                     </div>
                   )}
 
-                  <div className="feature-modal-actions zakat-actions">
+                  {zakatLedgerNotice && (
+                    <div className="settings-inline-success" data-testid="zakat-ledger-verified-notice" role="status">
+                      <Check size={14} /> {zakatLedgerNotice}
+                    </div>
+                  )}
+
+                  <div className="feature-modal-actions zakat-actions" style={{ flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      data-testid="zakat-disburse-btn"
+                      onClick={() =>
+                        setStepUpRequest({
+                          feature: 'donation-and-zakat-ledger',
+                          purpose: 'transaction',
+                          actionLabel: 'Approve & Disburse Zakat Payout',
+                          onComplete: (res) => {
+                            setZakatLedgerNotice(
+                              `Zakat payout disbursement & ledger export authorized via ${res?.provider || 'SBF Passkey'} (AAL3).`
+                            );
+                          },
+                        })
+                      }
+                    >
+                      <ShieldCheck size={15} /> Approve Payout / Export Ledger (SBF Passkey)
+                    </button>
                     <button
                       type="button"
                       className="btn-secondary"
@@ -4876,6 +4954,19 @@ export default function ChatApp({ user, isDemo = false, onDemoLogout }) {
       <PermissionsWizard
         open={showPermissionsWizard}
         onClose={() => setShowPermissionsWizard(false)}
+      />
+
+      <PasskeyStepUpModal
+        open={Boolean(stepUpRequest)}
+        feature={stepUpRequest?.feature}
+        purpose={stepUpRequest?.purpose}
+        actionLabel={stepUpRequest?.actionLabel}
+        onClose={() => setStepUpRequest(null)}
+        onVerified={(res) => {
+          const cb = stepUpRequest?.onComplete;
+          setStepUpRequest(null);
+          cb?.(res);
+        }}
       />
 
       <audio ref={remoteAudioRef} autoPlay playsInline />
